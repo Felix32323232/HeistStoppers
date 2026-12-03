@@ -88,7 +88,9 @@ public class Interactable : NetworkBehaviour
         if (IsServer)
         {
             if (timerRoutine != null)
+            {
                 StopCoroutine(timerRoutine);
+            }
 
             timerRoutine = StartCoroutine(DestroyAfterTime());
         }
@@ -104,12 +106,16 @@ public class Interactable : NetworkBehaviour
         Material materialElegido = ObtenerMaterial(taskId.Value);
 
         if (materialElegido == null || renderersObjetivo == null)
+        {
             return;
+        }
 
         foreach (Renderer rend in renderersObjetivo)
         {
             if (rend == null)
+            {
                 continue;
+            }
 
             Material[] materiales = rend.sharedMaterials;
 
@@ -126,11 +132,16 @@ public class Interactable : NetworkBehaviour
     {
         switch (roleId)
         {
-            case 1: return materialJugador1; // Rojo
-            case 2: return materialJugador2; // Azul
-            case 3: return materialJugador3; // Verde
-            case 4: return materialJugador4; // Amarillo
-            default: return null;
+            case 1:
+                return materialJugador1; // Rojo
+            case 2:
+                return materialJugador2; // Azul
+            case 3:
+                return materialJugador3; // Verde
+            case 4:
+                return materialJugador4; // Amarillo
+            default:
+                return null;
         }
     }
 
@@ -139,21 +150,27 @@ public class Interactable : NetworkBehaviour
         yield return new WaitForSeconds(destroyTime);
 
         if (finished || !IsSpawned)
+        {
             yield break;
+        }
 
         FinishTask(false);
     }
 
-    // Por defecto, una tarea del pool solo la puede hacer el rol cuyo id coincide con taskId.
+    // Por defecto, una tarea del pool solo la puede hacer
+    // el rol cuyo ID coincide con taskId.
     public virtual bool CanBeUsedBy(RoleManager.Role role)
     {
-        return role != RoleManager.Role.None && taskId.Value == (ulong)role;
+        return role != RoleManager.Role.None
+            && taskId.Value == (ulong)role;
     }
 
     public virtual void InteractuarNet()
     {
         if (!IsServer || finished || !IsSpawned)
+        {
             return;
+        }
 
         FinishTask(true);
     }
@@ -161,7 +178,9 @@ public class Interactable : NetworkBehaviour
     private void FinishTask(bool completed)
     {
         if (!IsServer || finished || !IsSpawned)
+        {
             return;
+        }
 
         finished = true;
 
@@ -174,10 +193,17 @@ public class Interactable : NetworkBehaviour
         if (ManagerPuntuacion.Instance != null)
         {
             if (completed)
+            {
                 ManagerPuntuacion.Instance.Sumar();
+            }
             else
+            {
                 ManagerPuntuacion.Instance.Restar();
+            }
         }
+
+        // Guardamos la referencia antes de notificar al generador.
+        NetworkObject networkObject = NetworkObject;
 
         InteractableGenerator generator =
             FindFirstObjectByType<InteractableGenerator>();
@@ -186,12 +212,16 @@ public class Interactable : NetworkBehaviour
         {
             generator.NotifyTaskFinished(
                 spawnPointIndex.Value,
-                NetworkObject
+                networkObject
             );
         }
 
-        // Despawn(false) saca el objeto de la red SIN destruirlo para devolverlo al pool
-        NetworkObject.Despawn(false);
+        // El generador podría haber despawneado el objeto ya.
+        // Solo lo despawneamos si sigue estando en la red.
+        if (networkObject != null && networkObject.IsSpawned)
+        {
+            networkObject.Despawn(false);
+        }
     }
 
     public override void OnNetworkDespawn()

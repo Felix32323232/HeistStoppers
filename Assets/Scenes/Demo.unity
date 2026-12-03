@@ -50998,7 +50998,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd16552500efa544b8607cbca9fcc874, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RelayManager
-  usarRelay: 0
+  usarRelay: 1
   puerto: 7777
 --- !u!4 &1531556763
 Transform:
