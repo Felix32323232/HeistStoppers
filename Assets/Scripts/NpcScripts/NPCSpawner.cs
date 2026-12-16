@@ -19,6 +19,8 @@ public class NPCSpawner : NetworkBehaviour
     [SerializeField] float intervalMax = 12f;
     [Tooltip("Máximo de NPCs en el banco a la vez.")]
     [SerializeField] int maxAlive = 6;
+    [Tooltip("Solo debug: cuántos NPCs saca de golpe la oleada (F9 del host).")]
+    [SerializeField] int oleadaDebug = 4;
 
     readonly List<NetworkObject> alive = new List<NetworkObject>();
     Coroutine routine;
@@ -57,6 +59,25 @@ public class NPCSpawner : NetworkBehaviour
             if (alive.Count < maxAlive) SpawnOne();
 
             yield return new WaitForSeconds(Random.Range(intervalMin, intervalMax));
+        }
+    }
+
+    // Solo para pruebas (editor o build de desarrollo): el host saca
+    // una oleada de NPCs cuando quiera, aunque se pase del máximo.
+    public void SacarOleadaDebug()
+    {
+        if (!IsServer || !Debug.isDebugBuild)
+            return;
+
+        StartCoroutine(OleadaDebug());
+    }
+
+    IEnumerator OleadaDebug()
+    {
+        for (int i = 0; i < oleadaDebug; i++)
+        {
+            SpawnOne();
+            yield return new WaitForSeconds(0.6f);
         }
     }
 

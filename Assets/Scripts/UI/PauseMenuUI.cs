@@ -17,6 +17,7 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private KeyCode pauseKey = KeyCode.Escape;
     [SerializeField] private KeyCode statsKey = KeyCode.Tab;
     [SerializeField] private KeyCode roleInfoKey = KeyCode.I;
+    [SerializeField] private KeyCode waveKey = KeyCode.F9;
     [SerializeField] private KeyCode syncKey = KeyCode.F5;
 
     private GameObject pauseRoot;
@@ -27,6 +28,8 @@ public class PauseMenuUI : MonoBehaviour
     private TMP_Text[] roleValues;
     private TMP_Text statsStatus;
     private UnityEngine.UI.Button consentButton;
+    private GameObject debugRow;
+    private TMP_Text debugStatus;
     private GameObject privacyPrompt;
     private AnalyticsConsentManager consent;
 
@@ -125,6 +128,9 @@ public class PauseMenuUI : MonoBehaviour
 
         if (Input.GetKeyDown(syncKey))
             Sync();
+
+        if (Input.GetKeyDown(waveKey) && !Typing())
+            SpawnWave();
 
         if (privacyPrompt != null)
             privacyPrompt.SetActive(!open && !AnalyticsConsentManager.HasAnswered);
@@ -393,6 +399,53 @@ public class PauseMenuUI : MonoBehaviour
             24, false, TextMid, TextAlignmentOptions.TopLeft);
         keysText.lineSpacing = 18f;
         Stretch(keysText.rectTransform, 24f, 16f, 24f, 64f);
+
+        if (Debug.isDebugBuild)
+            BuildDebugRow(page);
+    }
+
+    // Solo en el editor y en builds de desarrollo, y solo lo ve el host.
+    private void BuildDebugRow(RectTransform page)
+    {
+        RectTransform row = NewRect("Debug", page);
+        row.anchorMin = new Vector2(0f, 1f);
+        row.anchorMax = new Vector2(1f, 1f);
+        row.pivot = new Vector2(0.5f, 1f);
+        row.anchoredPosition = new Vector2(0f, -408f);
+        row.sizeDelta = new Vector2(0f, 64f);
+        Panel(row.gameObject, DuskSunken, Gold, 14, 3).raycastTarget = false;
+        debugRow = row.gameObject;
+
+        TMP_Text title = Label(row, "DEBUG", 28, true, Gold, TextAlignmentOptions.Left, 0.22f);
+        Stretch(title.rectTransform, 24f, 0f, 0f, 0f);
+        title.rectTransform.anchorMax = new Vector2(0f, 1f);
+        title.rectTransform.pivot = new Vector2(0f, 0.5f);
+        title.rectTransform.anchoredPosition = new Vector2(24f, 0f);
+        title.rectTransform.sizeDelta = new Vector2(110f, 0f);
+
+        debugStatus = Label(row, "Oleada de NPCs ahora mismo (F9)", 22, false, TextMid, TextAlignmentOptions.Left);
+        Stretch(debugStatus.rectTransform, 140f, 0f, 300f, 0f);
+        ShrinkToFit(debugStatus, 0.7f);
+
+        var button = Button(row, "SACAR OLEADA", Premium, Vector2.zero, new Vector2(260f, 52f), 26, SpawnWave);
+        var rt = (RectTransform)button.transform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
+        rt.anchoredPosition = new Vector2(-12f, 2f);
+    }
+
+    private void SpawnWave()
+    {
+        NetworkManager network = NetworkManager.Singleton;
+        NPCSpawner spawner = FindAnyObjectByType<NPCSpawner>();
+        if (!Debug.isDebugBuild || network == null || !network.IsServer || spawner == null)
+            return;
+
+        bool started = LobbyManager.Instance != null && LobbyManager.Instance.unlocked.Value;
+        if (started)
+            spawner.SacarOleadaDebug();
+
+        if (debugStatus != null)
+            debugStatus.text = started ? "¡Oleada en camino! Salen por la puerta del banco." : "Empieza la partida primero.";
     }
 
     // Barra baja para no tapar las ventanas del menú mientras el jugador no ha respondido.
@@ -520,6 +573,9 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (rolHint != null)
             rolHint.gameObject.SetActive(escPanel == null || !escPanel.activeSelf);
+
+        if (debugRow != null)
+            debugRow.SetActive(NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer);
 
         bool consentOn = AnalyticsConsentManager.HasConsent;
         SetSlab(consentButton, consentOn ? Go : Locked);
