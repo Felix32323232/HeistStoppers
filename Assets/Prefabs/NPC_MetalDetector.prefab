@@ -19,6 +19,7 @@ GameObject:
   - component: {fileID: 5811350043653071294}
   - component: {fileID: 4192290737324518986}
   - component: {fileID: 8544199216957977212}
+  - component: {fileID: 7542521570906996283}
   m_Layer: 0
   m_Name: NPC_MetalDetector
   m_TagString: Untagged
@@ -277,7 +278,7 @@ MonoBehaviour:
   repathInterval: 0.4
   maxMoveSeconds: 45
   turnSpeed: 360
-  animator: {fileID: 0}
+  animator: {fileID: 3484318270662931516}
   speedParameter: Speed
   speechRoot: {fileID: 0}
   speechText: {fileID: 0}
@@ -478,6 +479,21 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
+--- !u!114 &7542521570906996283
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7527114118347205291}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c1cc8a8bf49e43448294163a5f71012, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NPCRagdoll
+  ShowTopMostFoldoutHeaderGroup: 1
+  getUpTime: 0.4
+  follow: 40
 --- !u!1001 &2176707145313955763
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -592,6 +608,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 9531150, guid: 7ff387e26f5e0ca4ca737283862d87ca, type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 4b2364d6dd9def247ab533f701a990aa, type: 2}
+    - target: {fileID: 9531150, guid: 7ff387e26f5e0ca4ca737283862d87ca, type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 13752158, guid: 7ff387e26f5e0ca4ca737283862d87ca, type: 3}
       propertyPath: m_Enabled
       value: 1
@@ -604,6 +628,11 @@ PrefabInstance:
       addedObject: {fileID: 2176707145313642777}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 7ff387e26f5e0ca4ca737283862d87ca, type: 3}
+--- !u!95 &3484318270662931516 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 9531150, guid: 7ff387e26f5e0ca4ca737283862d87ca, type: 3}
+  m_PrefabInstance: {fileID: 3484318270672411442}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &3484318270672315160 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 440362, guid: 7ff387e26f5e0ca4ca737283862d87ca, type: 3}

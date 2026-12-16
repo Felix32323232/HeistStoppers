@@ -127,3 +127,15 @@ Los puntos que bajan sin que falle ningún NPC son las tareas (agua, cajero) que
 
 La partida no se congela al pausar, porque es multijugador. Mientras el menú está abierto solo se libera el ratón y se ignoran la cámara y el puñetazo de tu jugador, para poder hacer clic.
 
+## Animación y ragdoll de los NPC
+
+Los NPC ya no van en pose de T. Usan las animaciones de los Starter Assets (estar quieto, andar y correr) con el controlador `Assets/Prefabs/NPC_Locomotion.controller`: un blend tree que lee el parámetro `Speed`, que `NPCBase` ya calculaba en cada cliente a partir de la posición. La animación no mueve al NPC (root motion apagado); lo sigue moviendo el `NavMeshAgent`. La máscara se pega a la cabeza para que la siga.
+
+Cuando a un NPC le dan un puñetazo, `NPCRagdoll` lo convierte en un muñeco de trapo al estilo de Roblox: torso y cabeza en una pieza y brazos y piernas sueltos. Al recuperarse se levanta y vuelve a andar. Es solo visual:
+
+- El servidor avisa a todos con dos `ClientRpc` (golpe y recuperación) y cada cliente simula su propio muñeco.
+- La cápsula del NPC, que es la que sincroniza la red y usa el juego, hace lo mismo que antes. `NPCKnockback` y `NPCBase` no se han tocado.
+- Las piezas del muñeco no chocan con las cápsulas de NPCs ni con los jugadores, ni las ven los rayos (capa *Ignore Raycast*), así que no empujan nada ni tapan clics o puñetazos.
+- Si el NPC desaparece mientras está en el suelo, el muñeco desaparece con él.
+
+Comprobado en una partida: el NPC golpeado vuela, cae y se levanta a los 2 s. También se probaron dos golpes seguidos al mismo NPC y un NPC que desaparece estando en el suelo, y no queda ninguna pieza suelta.
