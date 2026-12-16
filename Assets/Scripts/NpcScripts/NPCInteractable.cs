@@ -71,11 +71,12 @@ public class NPCInteractable : Interactable
         return false;
     }
 
-    public override void InteractuarNet()
+    public override bool InteractuarNet()
     {
-        if (!IsServer || !canBeServed.Value || npc == null) return;
+        if (!IsServer || !canBeServed.Value || npc == null) return false;
 
         canBeServed.Value = false;
         npc.OnServed();
+        return true;
     }
 }

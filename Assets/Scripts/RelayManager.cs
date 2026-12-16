@@ -2,8 +2,6 @@
 using System.Threading.Tasks;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
-using Unity.Services.Authentication;
-using Unity.Services.Core;
 using Unity.Services.Relay;
 using Unity.Services.Relay.Models;
 using UnityEngine;
@@ -43,12 +41,7 @@ public class RelayManager : MonoBehaviour
                 : null;
         }
 
-        await UnityServices.InitializeAsync();
-
-        if (!AuthenticationService.Instance.IsSignedIn)
-        {
-            await AuthenticationService.Instance.SignInAnonymouslyAsync();
-        }
+        await UnityServicesInitializer.InitializeAsync();
 
         var allocation = await RelayService.Instance
             .CreateAllocationAsync(maxConnections);
@@ -96,12 +89,7 @@ public class RelayManager : MonoBehaviour
             return NetworkManager.Singleton.StartClient();
         }
 
-        await UnityServices.InitializeAsync();
-
-        if (!AuthenticationService.Instance.IsSignedIn)
-        {
-            await AuthenticationService.Instance.SignInAnonymouslyAsync();
-        }
+        await UnityServicesInitializer.InitializeAsync();
 
         var allocation = await RelayService.Instance
             .JoinAllocationAsync(joinCode);

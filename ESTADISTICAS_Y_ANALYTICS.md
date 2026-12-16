@@ -1,0 +1,83 @@
+# Estadísticas (Cloud Save) y Analytics
+
+HeistStoppers guarda las estadísticas de cada jugador en **Unity Cloud Save** y envía eventos de juego a **Unity Analytics**.
+Todo el código está en `Assets/Scripts/Cloud/`. No hay que tocar ninguna escena: `ServicesBootstrap` crea en tiempo de ejecución el objeto `[UnityCloudServices]` con los componentes necesarios.
+
+Paquetes: `com.unity.services.cloudsave` 3.4.2 y `com.unity.services.analytics` 6.3.0.
+
+## Scripts
+
+| Script | Qué hace |
+|---|---|
+| `UnityServicesInitializer` | Inicializa Unity Services y hace el login anónimo **una sola vez** (Relay, Cloud Save y Analytics esperan a la misma tarea). Usa un perfil de autenticación distinto para cada jugador de Multiplayer Play Mode y para cada build lanzada con `-profile Nombre`, así cada uno tiene su propio `PlayerId`. |
+| `PlayerStats` | Modelo serializable que se guarda en Cloud Save. `Merge(delta)` suma lo jugado desde el último guardado; el récord se queda con el máximo. |
+| `CloudSaveManager` | Único acceso a Cloud Save. Carga y guarda la clave `playerStats` con **write locks** y trata las excepciones (`CloudSaveConflictException`, `CloudSaveRateLimitedException`, `CloudSaveValidationException`, `CloudSaveException`). |
+| `MatchMetrics` | Acumulador local de la partida en curso. Al acabar se envía un único evento `MatchSummary`. |
+| `PlayerStatsTracker` | `NetworkBehaviour` del prefab del jugador. Solo trabaja el **dueño** (`IsOwner`): carga sus datos al aparecer y los guarda con el patrón **Dirty Flag**. Recibe RPCs del servidor (`SendTo.Owner`, solo invocables por el servidor). |
+| `ServerMatchTelemetry` | Solo el **servidor/host** envía `MatchEnded`, un evento global por partida. |
+| `AnalyticsConsentManager` | Consentimiento guardado en `PlayerPrefs`, con aviso en pantalla y la tecla **F6** para cambiarlo. Usa `EndUserConsent.SetConsentState` (Unity 6). |
+| `AnalyticsManager` | Todos los eventos pasan por aquí. `CanRecord()` comprueba consentimiento y sesión antes de enviar nada. |
+| `StatsPanelUI` | Panel en partida: **TAB** lo muestra, **F5** sincroniza y **F6** cambia la privacidad. |
+| `ServicesBootstrap` | Crea `[UnityCloudServices]` al arrancar el juego. |
+
+Cambios en scripts existentes:
+
+- `RelayManager` usa `UnityServicesInitializer.InitializeAsync()` en vez de inicializar por su cuenta.
+- `Interactable.InteractuarNet()` y `NPCInteractable.InteractuarNet()` devuelven `bool` (true si la interacción se completó).
+- `PlayerInteractor`: si la interacción se completa, el servidor avisa al `PlayerStatsTracker` del jugador (misión o NPC atendido).
+- `PlayerPunch`: el puñetazo también golpea y empuja a otros jugadores (el empujón lo aplica el dueño del jugador golpeado, que es quien mueve su personaje). Avisa a las estadísticas de cada patada válida. El archivo pasa a UTF-8.
+- `PlayerArmature_Networked.prefab` lleva el componente `PlayerStatsTracker`.
+
+## Datos guardados (Cloud Save, clave `playerStats`)
+
+| Campo | Significado |
+|---|---|
+| `matchesPlayed` | Partidas jugadas |
+| `matchesRed`, `matchesBlue`, `matchesGreen`, `matchesYellow` | Partidas según el rol con el que empezó |
+| `npcsKicked` | NPCs pateados |
+| `playersKicked` | Jugadores pateados |
+| `bestScore` | Récord: mejor puntuación de equipo al acabar una partida |
+| `totalScore` | Puntos históricos: suma de la puntuación final de todas las partidas |
+| `secondsPlayed` | Tiempo total jugado (segundos) |
+| `secondsRed`, `secondsBlue`, `secondsGreen`, `secondsYellow` | Tiempo jugado con cada rol |
+| `npcsInteracted` | NPCs atendidos |
+| `missionsCompleted` | Misiones completadas |
+
+### Cuándo se guarda (Dirty Flag)
+
+Cada cambio marca los datos como sucios. Solo se guarda si están sucios y además:
+
+- cada 30 s (`autoSaveInterval` en el prefab),
+- al acabar la partida (el jugador sale o se cierra la sesión de red),
+- al pausar la aplicación,
+- al salir del juego,
+- al pulsar F5.
+
+### Write locks
+
+Cada guardado manda el write lock de la última lectura. Si otro dispositivo escribió entretanto, Cloud Save responde con un conflicto: se recargan los datos de la nube, se vuelve a aplicar lo jugado desde el último guardado (`PlayerStats.Merge`) y se reintenta. Si falla por cualquier otro motivo, lo pendiente se conserva y se reintenta en el siguiente ciclo. Nunca se guarda sin haber leído antes la nube, para no pisar los datos.
+
+## Eventos de Analytics
+
+Solo se envían si el jugador ha aceptado el aviso de privacidad. Cada evento debe existir y estar **activado** en el Event Manager del Dashboard con estos parámetros y tipos; si no, Analytics lo descarta sin avisar.
+
+| Evento | Quién lo envía | Parámetros |
+|---|---|---|
+| `MatchJoined` | Dueño, al empezar la partida | `role` (string), `isHost` (bool), `matchNumber` (int) |
+| `MissionCompleted` | Dueño, al completar una misión | `role` (string), `missionType` (string), `posX`, `posY`, `posZ` (float) |
+| `NpcServed` | Dueño, al atender a un NPC | `role` (string), `posX`, `posY`, `posZ` (float) |
+| `MatchSummary` | Dueño, al acabar la partida | `role`, `startRole` (string); `matchSeconds`, `secondsRed`, `secondsBlue`, `secondsGreen`, `secondsYellow`, `npcsKicked`, `playersKicked`, `npcsInteracted`, `missionsCompleted`, `teamScore` (int); `newRecord` (bool) |
+| `MatchEnded` | Servidor/host, al acabar la partida | `teamScore`, `matchSeconds`, `playerCount` (int) |
+
+Las acciones repetidas (patadas, tiempo por rol) no generan un evento cada vez: se acumulan en `MatchMetrics` y van juntas en `MatchSummary`. Los eventos de fin de partida hacen `Flush()` para no esperar al envío por lotes.
+
+## Cómo probarlo
+
+1. En **Project Settings → Services**, comprueba que el proyecto está vinculado (cloudProjectId `f0c8e721-fcd4-4cf4-9e09-fe56edf98699`).
+2. En el Unity Dashboard, en **Analytics → Event Manager**, crea y activa los 5 eventos de la tabla anterior.
+3. Dale a Play, acepta el aviso de privacidad (o pulsa F6) y crea o únete a una partida.
+4. Pulsa **TAB** para ver tus estadísticas y tu `PlayerId`, y **F5** para forzar guardado y recarga.
+5. Para probar con varios jugadores, usa Multiplayer Play Mode: cada jugador virtual tiene su propio perfil y su propio `PlayerId`. En una build, lánzala con `-profile Jugador2`.
+6. Revisa los resultados:
+   - **Cloud Save → Player Data**: busca por el `PlayerId` que muestra el panel.
+   - **Analytics → Event Browser**: los eventos tardan entre 1 y 5 minutos en aparecer.

@@ -8,14 +8,25 @@ public class PlayerPunch : NetworkBehaviour
     [SerializeField] private float knockbackUp = 1f;
     [SerializeField] private LayerMask hitLayers = ~0;
 
+    [Header("Empuj贸n a otros jugadores")]
+    [SerializeField] private float playerPushSpeed = 8f;
+    [SerializeField] private float playerPushDeceleration = 16f;
+
     [Header("Punto de golpe")]
     [SerializeField] private Transform punchPoint;
 
     private YellowRoleAbility yellowAbility;
+    private CharacterController characterController;
+    private PlayerStatsTracker statsTracker;
+
+    // Empuj贸n recibido. Lo aplica el due帽o, que es quien mueve su personaje.
+    private Vector3 pushVelocity;
 
     private void Awake()
     {
         yellowAbility = GetComponent<YellowRoleAbility>();
+        characterController = GetComponent<CharacterController>();
+        statsTracker = GetComponent<PlayerStatsTracker>();
     }
 
     private float GetEffectiveRange()
@@ -24,10 +35,28 @@ public class PlayerPunch : NetworkBehaviour
         return range + bonus;
     }
 
+    private Vector3 GetOrigin()
+    {
+        // Si no asignas punchPoint, utiliza el centro del jugador.
+        return punchPoint != null
+            ? punchPoint.position
+            : transform.position + Vector3.up;
+    }
+
+    private Vector3 GetForward()
+    {
+        // Direcci贸n horizontal hacia donde mira el personaje.
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        return forward.normalized;
+    }
+
     private void Update()
     {
         if (!IsOwner)
             return;
+
+        ApplyPush();
 
         if (Input.GetMouseButtonDown(0))
             Punch();
@@ -35,73 +64,101 @@ public class PlayerPunch : NetworkBehaviour
 
     private void Punch()
     {
-        // Si no asignas punchPoint, utiliza el centro del jugador.
-        Vector3 origin = punchPoint != null
-            ? punchPoint.position
-            : transform.position + Vector3.up;
-
-        // Direcci髇 horizontal hacia donde mira el personaje.
-        Vector3 direction = transform.forward;
-        direction.y = 0f;
-        direction.Normalize();
-
-        float effectiveRange = GetEffectiveRange();
-
-        if (Physics.Raycast(
-            origin,
-            direction,
+        if (!Physics.Raycast(
+            GetOrigin(),
+            GetForward(),
             out RaycastHit hit,
-            effectiveRange,
+            GetEffectiveRange(),
             hitLayers,
             QueryTriggerInteraction.Ignore))
         {
-            NPCKnockback npc =
-                hit.collider.GetComponentInParent<NPCKnockback>();
-
-            if (npc == null || !npc.NetworkObject.IsSpawned)
-                return;
-
-            HitNPCServerRpc(
-                new NetworkObjectReference(npc.NetworkObject)
-            );
+            return;
         }
+
+        NPCKnockback npc = hit.collider.GetComponentInParent<NPCKnockback>();
+
+        if (npc != null)
+        {
+            if (npc.NetworkObject.IsSpawned)
+                HitNPCServerRpc(new NetworkObjectReference(npc.NetworkObject));
+
+            return;
+        }
+
+        PlayerPunch player = hit.collider.GetComponentInParent<PlayerPunch>();
+
+        if (player != null && player != this && player.IsSpawned)
+            HitPlayerServerRpc(new NetworkObjectReference(player.NetworkObject));
+    }
+
+    // Validar distancia y direcci贸n tambi茅n en el servidor.
+    private bool CanHit(Vector3 targetPosition, float tolerance)
+    {
+        Vector3 difference = targetPosition - GetOrigin();
+
+        if (difference.magnitude > GetEffectiveRange() + tolerance)
+            return false;
+
+        return Vector3.Dot(GetForward(), difference.normalized) >= 0.3f;
     }
 
     [ServerRpc]
-    private void HitNPCServerRpc(
-        NetworkObjectReference npcReference)
+    private void HitNPCServerRpc(NetworkObjectReference npcReference)
     {
         if (!npcReference.TryGet(out NetworkObject npcObject))
             return;
 
-        NPCKnockback npc =
-            npcObject.GetComponent<NPCKnockback>();
+        NPCKnockback npc = npcObject.GetComponent<NPCKnockback>();
 
-        if (npc == null)
+        if (npc == null || !CanHit(npcObject.transform.position, 0.5f))
             return;
 
-        Vector3 origin = punchPoint != null
-            ? punchPoint.position
-            : transform.position + Vector3.up;
+        npc.ReceiveHit(GetForward() + Vector3.up * knockbackUp);
 
-        Vector3 difference =
-            npcObject.transform.position - origin;
+        if (statsTracker != null)
+            statsTracker.NpcKickedRpc();
+    }
 
-        float effectiveRange = GetEffectiveRange();
-
-        // Validar distancia y direcci髇 tambi閚 en el servidor.
-        if (difference.magnitude > effectiveRange + 0.5f)
+    [ServerRpc]
+    private void HitPlayerServerRpc(NetworkObjectReference playerReference)
+    {
+        if (!playerReference.TryGet(out NetworkObject playerObject))
             return;
 
-        Vector3 forward = transform.forward;
-        forward.y = 0f;
-        forward.Normalize();
+        PlayerPunch target = playerObject.GetComponent<PlayerPunch>();
 
-        Vector3 toNpc = difference.normalized;
+        // Los dos jugadores se mueven en sus clientes: margen extra por la latencia.
+        if (target == null || target == this ||
+            !CanHit(playerObject.transform.position + Vector3.up, 1f))
+        {
+            return;
+        }
 
-        if (Vector3.Dot(forward, toNpc) < 0.3f)
+        target.ReceivePushRpc(GetForward());
+
+        if (statsTracker != null)
+            statsTracker.PlayerKickedRpc();
+    }
+
+    // El movimiento del jugador lo controla su due帽o, as铆 que el empuj贸n se aplica all铆.
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+    private void ReceivePushRpc(Vector3 direction)
+    {
+        direction.y = 0f;
+        pushVelocity = direction.normalized * playerPushSpeed;
+    }
+
+    private void ApplyPush()
+    {
+        if (pushVelocity.sqrMagnitude < 0.01f)
             return;
 
-        npc.ReceiveHit(forward + Vector3.up * knockbackUp);
+        if (characterController != null && characterController.enabled)
+            characterController.Move(pushVelocity * Time.deltaTime);
+
+        pushVelocity = Vector3.MoveTowards(
+            pushVelocity,
+            Vector3.zero,
+            playerPushDeceleration * Time.deltaTime);
     }
 }

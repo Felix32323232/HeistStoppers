@@ -165,14 +165,16 @@ public class Interactable : NetworkBehaviour
             && taskId.Value == (ulong)role;
     }
 
-    public virtual void InteractuarNet()
+    // Devuelve true si la interacción se ha completado de verdad (para las estadísticas).
+    public virtual bool InteractuarNet()
     {
         if (!IsServer || finished || !IsSpawned)
         {
-            return;
+            return false;
         }
 
         FinishTask(true);
+        return true;
     }
 
     private void FinishTask(bool completed)

@@ -238,9 +238,20 @@ public class PlayerInteractor : NetworkBehaviour
             out NetworkObject netObj) &&
             netObj.TryGetComponent(out Interactable task))
         {
-            if (task.CanBeUsedBy(playerRole))
+            if (!task.CanBeUsedBy(playerRole))
+                return;
+
+            // La tarea puede despawnearse al completarse: guardamos antes su posición.
+            Vector3 position = task.transform.position;
+
+            if (task.InteractuarNet() &&
+                TryGetComponent(out PlayerStatsTracker stats))
             {
-                task.InteractuarNet();
+                // Avisamos al dueño de este jugador para sus estadísticas.
+                if (task is NPCInteractable)
+                    stats.NpcServedRpc(position);
+                else
+                    stats.MissionCompletedRpc(task.type, position);
             }
         }
     }
