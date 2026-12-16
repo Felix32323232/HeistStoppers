@@ -94,6 +94,7 @@ Toda la interfaz usa el estilo "Ink and Candy" de la guía de UI de LihFolk: pan
 | `HeistUISkin` | Al arrancar pasa la interfaz de la escena al nuevo estilo: menú inicial, unirse con código, elegir rol, "¿preparado?", textos del HUD y el aviso de interacción. No modifica la escena ni los scripts del equipo: solo lee sus referencias y cambia el aspecto y la colocación. |
 | `PauseMenuUI` | Menú de pausa con **ESC**. Pestaña **ROL**: el menú de cambio de rol del equipo (`RoleSwapUI`) sigue funcionando igual, ahora dentro de la ventana. Pestaña **ESTADÍSTICAS**: las estadísticas de Cloud Save. Pestaña **AJUSTES**: la privacidad de Analytics y los controles. |
 | `CandyButtonFx`, `HudChip` | El efecto de los botones al pasar el ratón y las placas del HUD. |
+| `DebugStartCard` | Solo en el editor y en builds de desarrollo: tarjeta **DEBUG** a la derecha de "Elige tu rol" con el botón **EMPEZAR SOLO**, para que el host pruebe la partida sin más jugadores. Usa el mismo `SetReady` que la tecla Espacio y `LobbyManager.EmpezarSoloDebugServerRpc` para abrir la puerta. |
 
 La partida no se congela al pausar, porque es multijugador. Mientras el menú está abierto solo se libera el ratón y se ignoran la cámara y el puñetazo de tu jugador, para poder hacer clic.
 

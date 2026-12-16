@@ -28,6 +28,8 @@ public class LobbyManager : NetworkBehaviour
         NetworkVariableWritePermission.Server
     );
 
+    private bool inicioDebug;
+
     private void Awake()
     {
         Instance = this;
@@ -77,7 +79,10 @@ public class LobbyManager : NetworkBehaviour
 
         // RoleManager comprueba que todos tienen rol
         // y han pulsado Listo.
-        if (connectedCount.Value >= requiredPlayers &&
+        bool hayJugadores =
+            connectedCount.Value >= requiredPlayers || inicioDebug;
+
+        if (hayJugadores &&
             RoleManager.Instance.gameStarted.Value)
         {
             unlocked.Value = true;
@@ -87,6 +92,17 @@ public class LobbyManager : NetworkBehaviour
                 "¡Partida iniciada!"
             );
         }
+    }
+
+    // Solo para pruebas (editor o build de desarrollo):
+    // el host puede empezar aunque falten jugadores.
+    [ServerRpc]
+    public void EmpezarSoloDebugServerRpc()
+    {
+        if (!Debug.isDebugBuild)
+            return;
+
+        inicioDebug = true;
     }
 
     private void HandleConnected(ulong clientId)

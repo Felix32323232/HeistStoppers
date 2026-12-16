@@ -66,6 +66,9 @@ public static class HeistUISkin
 
             TMP_Text hint = Label(selection.transform, "Haz clic en un rol o pulsa 1, 2, 3 o 4", 26, false, TextLow);
             Place(hint.rectTransform, new Vector2(0f, -205f), new Vector2(860f, 40f));
+
+            if (Debug.isDebugBuild)
+                DebugCard(selection.transform);
         }
 
         // panelListo solo tiene un botón sin acción que muestra "PULSA ESPACIO...": se pinta como tarjeta, no como botón.
@@ -146,6 +149,24 @@ public static class HeistUISkin
     // ----- Ayudas -----
 
     // Un panel de pantalla completa pasa a ser un fondo oscurecido con una ventana centrada detrás de sus hijos.
+    // A la derecha de "Elige tu rol", para probar el juego sin más jugadores.
+    private static void DebugCard(Transform parent)
+    {
+        RectTransform card = NewRect("DebugEmpezarSolo", parent);
+        Place(card, new Vector2(690f, 0f), new Vector2(340f, 320f));
+        Panel(card.gameObject, DuskSunken, Gold, 18, 3);
+        var debug = card.gameObject.AddComponent<DebugStartCard>();
+
+        TMP_Text title = Label(card, "DEBUG", 36, true, Gold);
+        Place(title.rectTransform, new Vector2(0f, 112f), new Vector2(300f, 50f));
+
+        TMP_Text text = Label(card, "Empieza la partida aunque estés solo. Solo lo ve el host, en el editor o en builds de desarrollo.", 21, false, TextMid);
+        Place(text.rectTransform, new Vector2(0f, 22f), new Vector2(300f, 120f));
+        text.textWrappingMode = TextWrappingModes.Normal;
+
+        Button(card, "EMPEZAR SOLO", Premium, new Vector2(0f, -100f), new Vector2(290f, 84f), 32, debug.EmpezarSolo);
+    }
+
     public static RectTransform WindowOnPanel(GameObject panel, Vector2 size, string title, Slab header)
     {
         var image = panel.GetComponent<UnityEngine.UI.Image>();
