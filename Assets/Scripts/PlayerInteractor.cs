@@ -132,7 +132,9 @@ public class PlayerInteractor : NetworkBehaviour
 
     void UpdateHold()
     {
-        float mult = TryGetComponent(out BlueRoleAbility blue) ? blue.GetTaskSpeedMultiplier() : 1f;
+        // La habilidad azul esta en la escena, no en el jugador: GetComponent no la encontraba y la pasiva no hacia nada.
+        BlueRoleAbility blue = BlueRoleAbility.Instance;
+        float mult = blue != null ? blue.GetTaskSpeedMultiplier() : 1f;
 
         if (Input.GetKey(interactKey))
         {

@@ -22,7 +22,9 @@ public class PlayerPunch : NetworkBehaviour
 
     private float GetEffectiveRange()
     {
-        float bonus = yellowAbility != null ? yellowAbility.GetExtraPunchRange() : 0f;
+        // La habilidad amarilla esta en la escena, no en el jugador, asi que se usa la de la escena.
+        YellowRoleAbility yellow = yellowAbility != null ? yellowAbility : YellowRoleAbility.Instance;
+        float bonus = yellow != null ? yellow.GetExtraPunchRange() : 0f;
         return range + bonus;
     }
 

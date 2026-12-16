@@ -21,15 +21,6 @@ public class RedSecurityCameras : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        if (!IsOwner)
-        {
-            if (securityCamera != null)
-                securityCamera.gameObject.SetActive(false);
-
-            enabled = false;
-            return;
-        }
-
         roleManager = RoleManager.Instance;
 
         if (securityCamera != null)
@@ -38,7 +29,9 @@ public class RedSecurityCameras : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsOwner)
+        // Este script esta en la escena y su dueno es el host: con IsOwner solo funcionaba en el host.
+        // Cada jugador usa su copia local de las camaras, asi que basta con mirar el rol del jugador local.
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsClient)
             return;
 
         if (roleManager == null)
@@ -48,7 +41,7 @@ public class RedSecurityCameras : NetworkBehaviour
             return;
 
         RoleManager.Role myRole =
-            roleManager.GetRole(OwnerClientId);
+            roleManager.GetRole(NetworkManager.Singleton.LocalClientId);
 
         // Solo el rol rojo puede utilizar cámaras.
         if (myRole != RoleManager.Role.Red)
@@ -136,13 +129,13 @@ public class RedSecurityCameras : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
-        if (IsOwner)
+        if (activeCamera != 0)
             ReturnToPlayerCamera();
     }
 
     private void OnDisable()
     {
-        if (IsOwner && activeCamera != 0)
+        if (activeCamera != 0)
             ReturnToPlayerCamera();
     }
 }

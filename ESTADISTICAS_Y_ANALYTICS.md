@@ -109,7 +109,21 @@ Todo el sonido está en `Assets/Scripts/Audio/` y no usa archivos: los efectos y
 
 El volumen **GENERAL** y el de la **MÚSICA** se cambian en AJUSTES y se guardan en el PC (`PlayerPrefs`).
 
-Limitación: la alarma del detector la lanza el servidor (`NPCMetalDetectorVisitor`), así que solo la oye el host. Para que la oigan todos habría que mandarla por la red desde el script del equipo.
+La alarma del detector la oyen todos los jugadores: `NPCMetalDetectorVisitor` ya la manda a cada cliente con `AlarmClientRpc`.
+
+## Revisión de NPCs y roles
+
+Probado con una partida de 100 segundos con oleadas y atendiendo a 2 de cada 3 NPCs. Lo que estaba mal y cómo se arregló:
+
+| Problema | Arreglo |
+|---|---|
+| La pasiva del **azul** (tareas 1,4 veces más rápidas) no hacía nada: `PlayerInteractor` buscaba `BlueRoleAbility` en el jugador, pero está en la escena. | `PlayerInteractor` usa `BlueRoleAbility.Instance`. |
+| La pasiva del **amarillo** (+1,2 m de alcance del puñetazo) no hacía nada, por lo mismo en `PlayerPunch`. | `PlayerPunch` usa `YellowRoleAbility.Instance` si no la tiene el jugador. |
+| Las **cámaras del rojo** solo funcionaban en el host: `RedSecurityCameras` está en la escena y su dueño es el host, y comprobaba `IsOwner` y el rol de `OwnerClientId`. | Mira el rol del jugador local. Las cámaras son de la escena, así que cada jugador mueve las suyas. |
+| Los NPCs del **detector de metales** no podían cruzar el arco: el hueco mide 1,05 m y la NavMesh se horneó con agentes de 0,5 m de radio, así que dentro del arco no había NavMesh. Se quedaban dando vueltas hasta que saltaba el límite de 45 s y la cola entera se atascaba. | `NavMeshLink` en `MetalDetector/PasoArco`, de la cola al `exitPoint`, en los dos sentidos. No hace falta volver a hornear. |
+| En el **mostrador**, `queueStart` era el mismo objeto que la ventanilla, así que el primero de la cola esperaba encima de la ventanilla y el que se iba se quedaba encajado contra el mostrador (el siguiente tardaba 45 s en llegar). | `ServicePoint/QueueStart`, 1,3 m detrás de la ventanilla, como ya estaba la cola del detector. |
+
+Los puntos que bajan sin que falle ningún NPC son las tareas (agua, cajero) que caducan sin hacerse.
 
 La partida no se congela al pausar, porque es multijugador. Mientras el menú está abierto solo se libera el ratón y se ignoran la cámara y el puñetazo de tu jugador, para poder hacer clic.
 
