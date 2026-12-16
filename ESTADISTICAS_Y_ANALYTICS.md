@@ -17,7 +17,7 @@ Paquetes: `com.unity.services.cloudsave` 3.4.2 y `com.unity.services.analytics` 
 | `ServerMatchTelemetry` | Solo el **servidor/host** envía `MatchEnded`, un evento global por partida. |
 | `AnalyticsConsentManager` | Consentimiento guardado en `PlayerPrefs`. Se cambia con la tecla **F6** o en **Pausa > Ajustes**. Usa `EndUserConsent.SetConsentState` (Unity 6). |
 | `AnalyticsManager` | Todos los eventos pasan por aquí. `CanRecord()` comprueba consentimiento y sesión antes de enviar nada. |
-| `UI/PauseMenuUI` | Menú de pausa (**ESC**) con las pestañas ROL, ESTADÍSTICAS y AJUSTES, y el aviso de privacidad. **TAB** abre las estadísticas y **F5** sincroniza. |
+| `UI/PauseMenuUI` | Menú de pausa (**ESC**) con las pestañas MI ROL, CAMBIAR ROL, ESTADÍSTICAS y AJUSTES, y el aviso de privacidad. **TAB** abre las estadísticas, **I** tu rol y **F5** sincroniza. |
 | `ServicesBootstrap` | Crea `[UnityCloudServices]` al arrancar el juego. |
 
 Cambios en scripts existentes:
@@ -91,9 +91,10 @@ Toda la interfaz usa el estilo "Ink and Candy" de la guía de UI de LihFolk: pan
 | Script | Qué hace |
 |---|---|
 | `HeistUITheme` | Paleta, fuentes (Bangers para títulos y botones, Roboto Bold para el texto) y los sprites redondeados, que se generan en código. |
-| `HeistUISkin` | Al arrancar pasa la interfaz de la escena al nuevo estilo: menú inicial, unirse con código, elegir rol, "¿preparado?", textos del HUD y el aviso de interacción. No modifica la escena ni los scripts del equipo: solo lee sus referencias y cambia el aspecto y la colocación. |
-| `PauseMenuUI` | Menú de pausa con **ESC**. Pestaña **ROL**: el menú de cambio de rol del equipo (`RoleSwapUI`) sigue funcionando igual, ahora dentro de la ventana. Pestaña **ESTADÍSTICAS**: las estadísticas de Cloud Save. Pestaña **AJUSTES**: la privacidad de Analytics y los controles. |
+| `HeistUISkin` | Al arrancar pasa la interfaz de la escena al nuevo estilo: menú inicial, unirse con código, elegir rol, "¿preparado?", textos del HUD y el aviso de interacción. No modifica la escena ni los scripts del equipo: solo lee sus referencias y cambia el aspecto y la colocación. También pone el Canvas principal (que estaba en Constant Pixel Size) a escalar con la pantalla, para que nada se monte en ventanas más pequeñas que 1920x1080. |
+| `PauseMenuUI` | Menú de pausa con **ESC**. Pestaña **MI ROL** (también con **I**): ver `RoleInfoPage`. Pestaña **CAMBIAR ROL**: el menú de cambio de rol del equipo (`RoleSwapUI`) sigue funcionando igual, ahora dentro de la ventana. Pestaña **ESTADÍSTICAS**: las estadísticas de Cloud Save. Pestaña **AJUSTES**: la privacidad de Analytics y los controles. |
 | `CandyButtonFx`, `HudChip` | El efecto de los botones al pasar el ratón y las placas del HUD. |
+| `RoleInfoPage` | Pestaña MI ROL: qué hace tu rol, su habilidad (tecla, recarga y si está lista) y su pasiva. Los números se leen de `BlueRoleAbility`, `GreenRoleAbility`, `YellowRoleAbility` y `RedSecurityCameras`, así que siguen bien si se cambian en el Inspector. |
 | `DebugStartCard` | Solo en el editor y en builds de desarrollo: tarjeta **DEBUG** a la derecha de "Elige tu rol" con el botón **EMPEZAR SOLO**, para que el host pruebe la partida sin más jugadores. Usa el mismo `SetReady` que la tecla Espacio y `LobbyManager.EmpezarSoloDebugServerRpc` para abrir la puerta. |
 
 La partida no se congela al pausar, porque es multijugador. Mientras el menú está abierto solo se libera el ratón y se ignoran la cámara y el puñetazo de tu jugador, para poder hacer clic.

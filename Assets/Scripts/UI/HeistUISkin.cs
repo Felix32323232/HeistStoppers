@@ -10,6 +10,19 @@ public static class HeistUISkin
 {
     public static void Apply()
     {
+        // El Canvas principal estaba en Constant Pixel Size: en ventanas más pequeñas que 1920x1080
+        // (la Game view del editor, por ejemplo) todo salía a tamaño completo y se montaba.
+        foreach (var scaler in Object.FindObjectsByType<UnityEngine.UI.CanvasScaler>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (scaler.uiScaleMode != UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize)
+                continue;
+
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+        }
+
         LobbyUI lobby = Find<LobbyUI>();
         if (lobby != null)
             SkinLobby(lobby);
@@ -50,7 +63,8 @@ public static class HeistUISkin
             PlaceButton(Field<UnityEngine.UI.Button>(lobby, "joinPartyButton"), "ENTRAR", Go, new Vector2(125f, -105f), new Vector2(230f, 80f), 32);
         }
 
-        Chip(Field<TMP_Text>(lobby, "codigoGenerado"), Vector2.zero, new Vector2(24f, 24f), 30, false, null, Ink);
+        // Arriba a la izquierda, bajo JUGADORES: abajo lo tapaba la barra de privacidad.
+        Chip(Field<TMP_Text>(lobby, "codigoGenerado"), new Vector2(0f, 1f), new Vector2(24f, -96f), 30, false, null, Ink);
     }
 
     private static void SkinRoleSelection(RoleSelectionUI roles)
@@ -122,6 +136,26 @@ public static class HeistUISkin
         {
             foreach (TMP_Text text in root.GetComponentsInChildren<TMP_Text>(true))
                 StyleText(text, text.fontSize, true, TextHi, 0.3f);
+
+            // La tecla iba pequeña y entre comillas en el borde del círculo: ahora es una E grande en el centro.
+            Transform key = root.transform.Find("KeyLabel");
+            var circleRt = fill != null ? fill.transform.parent as RectTransform : null;
+            TMP_Text keyText = key != null ? key.GetComponent<TMP_Text>() : null;
+            if (keyText != null && circleRt != null)
+            {
+                RectTransform rt = keyText.rectTransform;
+                rt.anchorMin = circleRt.anchorMin;
+                rt.anchorMax = circleRt.anchorMax;
+                rt.pivot = circleRt.pivot;
+                rt.anchoredPosition = circleRt.anchoredPosition;
+                rt.sizeDelta = circleRt.sizeDelta;
+                rt.SetAsLastSibling();
+
+                keyText.text = keyText.text.Trim('"', ' ');
+                StyleText(keyText, 38, true, TextHi, 0.35f);
+                keyText.alignment = TextAlignmentOptions.Center;
+                keyText.margin = Vector4.zero;
+            }
         }
 
         var zone = Field<UnityEngine.UI.Image>(interaction, "skillZoneImage");
@@ -153,18 +187,18 @@ public static class HeistUISkin
     private static void DebugCard(Transform parent)
     {
         RectTransform card = NewRect("DebugEmpezarSolo", parent);
-        Place(card, new Vector2(690f, 0f), new Vector2(340f, 320f));
+        Place(card, new Vector2(650f, 0f), new Vector2(290f, 320f));
         Panel(card.gameObject, DuskSunken, Gold, 18, 3);
         var debug = card.gameObject.AddComponent<DebugStartCard>();
 
         TMP_Text title = Label(card, "DEBUG", 36, true, Gold);
-        Place(title.rectTransform, new Vector2(0f, 112f), new Vector2(300f, 50f));
+        Place(title.rectTransform, new Vector2(0f, 112f), new Vector2(260f, 50f));
 
         TMP_Text text = Label(card, "Empieza la partida aunque estés solo. Solo lo ve el host, en el editor o en builds de desarrollo.", 21, false, TextMid);
-        Place(text.rectTransform, new Vector2(0f, 22f), new Vector2(300f, 120f));
+        Place(text.rectTransform, new Vector2(0f, 22f), new Vector2(250f, 130f));
         text.textWrappingMode = TextWrappingModes.Normal;
 
-        Button(card, "EMPEZAR SOLO", Premium, new Vector2(0f, -100f), new Vector2(290f, 84f), 32, debug.EmpezarSolo);
+        Button(card, "EMPEZAR SOLO", Premium, new Vector2(0f, -100f), new Vector2(250f, 84f), 32, debug.EmpezarSolo);
     }
 
     public static RectTransform WindowOnPanel(GameObject panel, Vector2 size, string title, Slab header)
@@ -252,7 +286,8 @@ public static class HeistUISkin
         Panel(chip.gameObject, Dusk, border, 16, 3).raycastTarget = false;
 
         var layout = chip.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-        layout.padding = new RectOffset(22, 22, 10, 12);
+        // Bangers pone las tildes muy arriba: con la fuente de títulos hace falta más margen por arriba.
+        layout.padding = new RectOffset(22, 22, useDisplay ? 16 : 10, 12);
         layout.spacing = 14f;
         layout.childAlignment = TextAnchor.MiddleCenter;
         layout.childControlWidth = layout.childControlHeight = true;

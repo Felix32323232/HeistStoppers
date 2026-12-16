@@ -94,6 +94,18 @@ public static class HeistUITheme
         }
     }
 
+    // Para textos que cambia el juego dentro de cuadros fijos: si no cabe, la letra encoge en vez de salirse.
+    public static void ShrinkToFit(TMP_Text text, float minScale = 0.55f)
+    {
+        if (text == null)
+            return;
+
+        float size = text.fontSize;
+        text.enableAutoSizing = true;
+        text.fontSizeMax = size;
+        text.fontSizeMin = Mathf.Max(10f, size * minScale);
+    }
+
     // ----- Sprites generados -----
 
     private static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
@@ -314,6 +326,7 @@ public static class HeistUITheme
 
         TMP_Text titleText = Label(head, title, 44, true, TextHi, TextAlignmentOptions.Center, 0.25f);
         Stretch(titleText.rectTransform, 16f, Lip, 16f, 0f);
+        ShrinkToFit(titleText);
 
         body = NewRect("Body", window);
         Stretch(body, 16f, 16f, 16f, 92f);
@@ -364,6 +377,7 @@ public static class HeistUITheme
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.Normal;
             Stretch(label.rectTransform, 10f, Lip + 2f, 10f, 2f);
+            ShrinkToFit(label);
         }
 
         if (button.GetComponent<CandyButtonFx>() == null)

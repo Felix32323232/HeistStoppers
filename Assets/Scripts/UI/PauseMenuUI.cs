@@ -4,17 +4,19 @@ using UnityEngine;
 using static HeistUITheme;
 
 // Menú de pausa (Escape) con pestañas:
-//   ROL           el menú de cambio de rol del equipo (RoleSwapUI), metido aquí dentro;
+//   MI ROL        qué hace tu rol y su habilidad (también con la I);
+//   CAMBIAR ROL   el menú de cambio de rol del equipo (RoleSwapUI), metido aquí dentro;
 //   ESTADÍSTICAS  las estadísticas del jugador guardadas en Cloud Save (también con TAB);
 //   AJUSTES       la privacidad de Analytics y los controles.
 // Es multijugador, así que la partida no se congela: mientras está abierto solo se libera
 // el ratón y se ignoran la cámara y el puñetazo de tu jugador, para poder hacer clic.
 public class PauseMenuUI : MonoBehaviour
 {
-    private enum Tab { Rol, Estadisticas, Ajustes }
+    private enum Tab { MiRol, Rol, Estadisticas, Ajustes }
 
     [SerializeField] private KeyCode pauseKey = KeyCode.Escape;
     [SerializeField] private KeyCode statsKey = KeyCode.Tab;
+    [SerializeField] private KeyCode roleInfoKey = KeyCode.I;
     [SerializeField] private KeyCode syncKey = KeyCode.F5;
 
     private GameObject pauseRoot;
@@ -103,12 +105,19 @@ public class PauseMenuUI : MonoBehaviour
             else
                 Open(Tab.Estadisticas);
         }
-        else if (Input.GetKeyDown(statsKey))
+        else if (Input.GetKeyDown(statsKey) && !Typing())
         {
             if (open && tab == Tab.Estadisticas)
                 Close(true);
             else
                 Open(Tab.Estadisticas);
+        }
+        else if (Input.GetKeyDown(roleInfoKey) && !Typing())
+        {
+            if (open && tab == Tab.MiRol)
+                Close(true);
+            else
+                Open(Tab.MiRol);
         }
 
         escWasOpen = escPanel != null && escPanel.activeSelf;
@@ -238,7 +247,7 @@ public class PauseMenuUI : MonoBehaviour
         row.childControlWidth = row.childControlHeight = true;
         row.childForceExpandWidth = row.childForceExpandHeight = true;
 
-        string[] names = { "ROL", "ESTADÍSTICAS", "AJUSTES" };
+        string[] names = { "MI ROL", "CAMBIAR ROL", "ESTADÍSTICAS", "AJUSTES" };
         tabButtons = new UnityEngine.UI.Button[names.Length];
         pages = new RectTransform[names.Length];
 
@@ -256,6 +265,7 @@ public class PauseMenuUI : MonoBehaviour
         continueRt.anchorMin = continueRt.anchorMax = continueRt.pivot = new Vector2(0.5f, 0f);
         continueRt.anchoredPosition = Vector2.zero;
 
+        pages[(int)Tab.MiRol].gameObject.AddComponent<RoleInfoPage>();
         BuildRolPage(pages[(int)Tab.Rol]);
         BuildStatsPage(pages[(int)Tab.Estadisticas]);
         BuildSettingsPage(pages[(int)Tab.Ajustes]);
@@ -339,6 +349,7 @@ public class PauseMenuUI : MonoBehaviour
 
         TMP_Text value = Label(card, "—", 40, true, TextHi);
         Stretch(value.rectTransform, 10f, 8f, 10f, 38f);
+        ShrinkToFit(value);
         return value;
     }
 
@@ -376,9 +387,9 @@ public class PauseMenuUI : MonoBehaviour
         TMP_Text keysTitle = Label(keys, "CONTROLES", 30, true, TextHi, TextAlignmentOptions.TopLeft);
         Stretch(keysTitle.rectTransform, 24f, 170f, 24f, 16f);
         TMP_Text keysText = Label(keys,
-            "<b>ESC</b>  Pausa          <b>TAB</b>  Estadísticas\n" +
+            "<b>ESC</b>  Pausa          <b>I</b>  Tu rol          <b>TAB</b>  Estadísticas\n" +
             "<b>F5</b>  Sincronizar con la nube          <b>F6</b>  Privacidad\n" +
-            "<b>1-4</b>  Cambiar de rol (pestaña ROL)          <b>Y / N</b>  Responder a un cambio",
+            "<b>1-4</b>  Cambiar de rol (pestaña CAMBIAR ROL)          <b>Y / N</b>  Responder a un cambio",
             24, false, TextMid, TextAlignmentOptions.TopLeft);
         keysText.lineSpacing = 18f;
         Stretch(keysText.rectTransform, 24f, 16f, 24f, 64f);
@@ -489,6 +500,15 @@ public class PauseMenuUI : MonoBehaviour
     private void SetTab(Tab newTab)
     {
         tab = newTab;
+
+        // Si la pausa se abrió con I o TAB, el menú de cambio de rol del equipo sigue cerrado: se abre aquí,
+        // solo cuando RoleSwapUI lo permite (partida empezada, listo y con rol), o lo cerraría él mismo.
+        if (tab == Tab.Rol && escPanel != null && !escPanel.activeSelf && roleSwap != null && CanSwapRole())
+        {
+            roleSwap.SendMessage("AbrirMenu", SendMessageOptions.DontRequireReceiver);
+            escWasOpen = escPanel.activeSelf;
+        }
+
         for (int i = 0; i < pages.Length; i++)
         {
             pages[i].gameObject.SetActive(i == (int)tab);
@@ -552,6 +572,26 @@ public class PauseMenuUI : MonoBehaviour
         return total >= 3600
             ? $"{total / 3600}h {total / 60 % 60:00}m"
             : $"{total / 60}:{total % 60:00}";
+    }
+
+    private static bool CanSwapRole()
+    {
+        RoleManager roles = RoleManager.Instance;
+        NetworkManager network = NetworkManager.Singleton;
+        if (roles == null || !roles.IsSpawned || network == null || !network.IsConnectedClient)
+            return false;
+
+        ulong me = network.LocalClientId;
+        return roles.gameStarted.Value && roles.IsPlayerReady(me) && roles.GetRole(me) != RoleManager.Role.None;
+    }
+
+    // Escribiendo el código de Relay, la I y el TAB son letras, no atajos.
+    private static bool Typing()
+    {
+        var events = UnityEngine.EventSystems.EventSystem.current;
+        GameObject selected = events != null ? events.currentSelectedGameObject : null;
+        var input = selected != null ? selected.GetComponent<TMP_InputField>() : null;
+        return input != null && input.isFocused;
     }
 
     private static void Sync()
