@@ -49,7 +49,7 @@ public static class HeistUISkin
         GameObject init = Field<GameObject>(lobby, "initButtons");
         if (init != null)
         {
-            WindowOnPanel(init, new Vector2(660f, 430f), "HEIST STOPPERS", Orchid);
+            WindowOnPanel(init, new Vector2(660f, 430f), "HEIST STOPPERS", Velvet);
             PlaceButton(Field<UnityEngine.UI.Button>(lobby, "hostButton"), "CREAR PARTIDA", Go, new Vector2(0f, 10f), new Vector2(460f, 88f), 36);
             PlaceButton(Field<UnityEngine.UI.Button>(lobby, "clientButton"), "UNIRSE CON CÓDIGO", Info, new Vector2(0f, -100f), new Vector2(460f, 88f), 36);
         }
@@ -57,7 +57,7 @@ public static class HeistUISkin
         GameObject join = Field<GameObject>(lobby, "joinButtons");
         if (join != null)
         {
-            WindowOnPanel(join, new Vector2(660f, 430f), "UNIRSE A PARTIDA", Lagoon);
+            WindowOnPanel(join, new Vector2(660f, 430f), "UNIRSE A PARTIDA", Jade);
             SkinInput(Field<TMP_InputField>(lobby, "codigoIntroducido"), new Vector2(0f, 30f), new Vector2(480f, 84f));
             PlaceButton(Field<UnityEngine.UI.Button>(lobby, "backButton"), "VOLVER", Neutral, new Vector2(-125f, -105f), new Vector2(230f, 80f), 32);
             PlaceButton(Field<UnityEngine.UI.Button>(lobby, "joinPartyButton"), "ENTRAR", Go, new Vector2(125f, -105f), new Vector2(230f, 80f), 32);
@@ -72,7 +72,7 @@ public static class HeistUISkin
         GameObject selection = Field<GameObject>(roles, "panelSeleccionRol");
         if (selection != null)
         {
-            WindowOnPanel(selection, new Vector2(940f, 560f), "ELIGE TU ROL", Denim);
+            WindowOnPanel(selection, new Vector2(940f, 560f), "ELIGE TU ROL", Steel);
             RoleButton(Field<UnityEngine.UI.Button>(roles, "botonRojo"), RoleManager.Role.Red, new Vector2(-215f, 75f));
             RoleButton(Field<UnityEngine.UI.Button>(roles, "botonAzul"), RoleManager.Role.Blue, new Vector2(215f, 75f));
             RoleButton(Field<UnityEngine.UI.Button>(roles, "botonVerde"), RoleManager.Role.Green, new Vector2(-215f, -75f));
@@ -90,7 +90,7 @@ public static class HeistUISkin
         TMP_Text readyText = Field<TMP_Text>(roles, "textoListo");
         if (ready != null)
         {
-            WindowOnPanel(ready, new Vector2(780f, 330f), "¿PREPARADO?", Tangerine);
+            WindowOnPanel(ready, new Vector2(780f, 330f), "¿PREPARADO?", Copper);
 
             var card = readyText != null ? readyText.GetComponentInParent<UnityEngine.UI.Button>(true) : null;
             if (card != null)

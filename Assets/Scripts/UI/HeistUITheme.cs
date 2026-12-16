@@ -3,9 +3,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 
-// Estilo "Ink and Candy" de la guía de interfaz de LihFolk, adaptado a uGUI:
-// paneles violeta oscuro, contorno de tinta, botones de caramelo con labio inferior
-// y una cabecera del color de cada menú. Los sprites se generan en código.
+// Estilo de caramelo con los colores del banco: paneles azul marino con contorno de tinta y ribete de latón,
+// botones de caramelo con labio inferior y una cabecera del color de cada menú. Todo lleva relieve
+// (degradado, bisel, sombra debajo y títulos con sombra) para que parezca en 3D. Los sprites se generan en código.
 public static class HeistUITheme
 {
     public sealed class Slab
@@ -20,33 +20,34 @@ public static class HeistUITheme
         }
     }
 
-    // Paleta.
-    public static readonly Color Ink = Hex("160F2B");
-    public static readonly Color Dusk = Hex("2D2852");
-    public static readonly Color DuskRaised = Hex("3B3566");
-    public static readonly Color DuskSunken = Hex("1F1B3D");
-    public static readonly Color TextHi = Color.white;
-    public static readonly Color TextMid = Hex("D6D0F5");
-    public static readonly Color TextLow = Hex("B0A9DD");
-    public static readonly Color Gold = Hex("FFD24A");
-    public static readonly Color Backdrop = new Color(0.043f, 0.027f, 0.094f, 0.55f);
+    // Paleta, sacada de las capturas del banco: azul marino y acero de paredes y ventanas, latón de los postes,
+    // terciopelo rojo de las alfombras, madera del suelo y el verde del mostrador y las plantas.
+    public static readonly Color Ink = Hex("0B0F17");
+    public static readonly Color Dusk = Hex("1E2735");
+    public static readonly Color DuskRaised = Hex("2A3547");
+    public static readonly Color DuskSunken = Hex("131A25");
+    public static readonly Color Brass = Hex("D6A84A");
+    public static readonly Color TextHi = Hex("FFF8EC");
+    public static readonly Color TextMid = Hex("D3DBE6");
+    public static readonly Color TextLow = Hex("A3B1C3");
+    public static readonly Color Gold = Hex("FFCB4F");
+    public static readonly Color Backdrop = new Color(0.03f, 0.04f, 0.07f, 0.6f);
 
     // Papeles de los botones.
-    public static readonly Slab Go = new Slab("7BF5A6", "25C773", "12804A");
-    public static readonly Slab Neutral = new Slab("9C94DB", "6E66B3", "40397A");
-    public static readonly Slab Premium = new Slab("FFE27A", "FFB224", "B06B00");
-    public static readonly Slab Danger = new Slab("FF7A98", "EE3D66", "9A1838");
-    public static readonly Slab Info = new Slab("7CC8FF", "3D93F0", "1D58A8");
-    public static readonly Slab Locked = new Slab("4F4980", "3A3466", "221D42");
+    public static readonly Slab Go = new Slab("6CE29A", "2AA862", "146236");      // verde billete
+    public static readonly Slab Neutral = new Slab("9DB0C8", "637C9C", "364A63"); // acero
+    public static readonly Slab Premium = new Slab("FFE08A", "EBAA35", "8E5C0C"); // latón
+    public static readonly Slab Danger = new Slab("F57A82", "C8323F", "70111C");  // alarma
+    public static readonly Slab Info = new Slab("86C0F5", "3E82CF", "1E4A82");
+    public static readonly Slab Locked = new Slab("4C5768", "38414F", "1D232D");
 
     // Colores de cabecera de cada menú.
-    public static readonly Slab Tangerine = new Slab("FFB54D", "FF7B22", "B9480A");
-    public static readonly Slab Lagoon = new Slab("5DEBDB", "18B5C6", "0C6F80");
-    public static readonly Slab Orchid = new Slab("CF9BFF", "9257F2", "5A2AAE");
-    public static readonly Slab Denim = new Slab("86AEFF", "4F7BEA", "2B4CA3");
-    public static readonly Slab Bubblegum = new Slab("FF9ACD", "F25AA2", "A82568");
+    public static readonly Slab Velvet = new Slab("E5646E", "A8283A", "5A0F1C"); // alfombras de terciopelo
+    public static readonly Slab Jade = new Slab("76D6B8", "2C9C7C", "145643");   // mostrador y plantas
+    public static readonly Slab Steel = new Slab("93B6DC", "5079AA", "283F62");  // paredes y ventanas
+    public static readonly Slab Copper = new Slab("F4A867", "C4652E", "6A3016"); // madera del suelo
 
-    public const int Lip = 6;
+    public const int Lip = 8;
 
     public static Slab ForRole(RoleManager.Role role)
     {
@@ -68,6 +69,37 @@ public static class HeistUITheme
     public static TMP_FontAsset Display => display ??= LoadFont("Fonts & Materials/Bangers SDF");
     public static TMP_FontAsset Body => body ??= LoadFont("Fonts & Materials/Roboto-Bold SDF");
 
+    private static Material displayDepth;
+
+    // Material de los títulos con sombra sólida debajo de las letras (relieve). Copia el de la fuente y usa el shader
+    // y las palabras clave de "Bangers SDF - Drop Shadow", que está en Resources: así la variante entra también en las builds.
+    public static Material DisplayDepth
+    {
+        get
+        {
+            if (displayDepth != null)
+                return displayDepth;
+
+            Material shadow = Resources.Load<Material>("Fonts & Materials/Bangers SDF - Drop Shadow");
+            if (shadow == null || Display == null || Display.material == null)
+                return Display != null ? Display.material : null;
+
+            displayDepth = new Material(Display.material) { name = Display.name + " Relieve", hideFlags = HideFlags.DontSave };
+            displayDepth.shader = shadow.shader;
+            displayDepth.shaderKeywords = shadow.shaderKeywords;
+            displayDepth.SetColor("_OutlineColor", Ink);
+            // Valores moderados: cuanto más grande es la sombra, más margen reserva TMP y más encoge el auto-tamaño.
+            displayDepth.SetFloat("_OutlineWidth", 0.25f);
+            displayDepth.SetColor("_UnderlayColor", Ink);
+            displayDepth.SetFloat("_UnderlayOffsetX", 0.1f);
+            displayDepth.SetFloat("_UnderlayOffsetY", -0.7f);
+            displayDepth.SetFloat("_UnderlayDilate", 0.3f);
+            displayDepth.SetFloat("_UnderlaySoftness", 0f);
+            ShaderUtilities.UpdateShaderRatios(displayDepth); // sin esto el shader recorta el contorno y la sombra
+            return displayDepth;
+        }
+    }
+
     private static TMP_FontAsset LoadFont(string path)
     {
         TMP_FontAsset font = Resources.Load<TMP_FontAsset>(path);
@@ -87,7 +119,13 @@ public static class HeistUITheme
         text.color = color;
         text.raycastTarget = false;
 
-        if (outline > 0f)
+        // Los títulos comparten un material que ya trae el contorno y el relieve. No se toca outlineWidth después:
+        // crearía una instancia por texto y, en textos que aún no se han activado nunca, TMP falla al asignarla.
+        if (useDisplay && DisplayDepth != null)
+        {
+            text.fontSharedMaterial = DisplayDepth;
+        }
+        else if (outline > 0f)
         {
             text.outlineColor = Ink;
             text.outlineWidth = outline;
@@ -110,29 +148,45 @@ public static class HeistUITheme
 
     private static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
 
-    // Panel redondeado con borde de tinta, en sus colores reales.
-    public static Sprite PanelSprite(Color fill, Color border, int radius, int borderPx)
+    // Panel redondeado con borde de tinta y, si se pide, un ribete (latón en las ventanas). La cara tiene relieve:
+    // más clara arriba que abajo, con un bisel de luz por arriba y de sombra por abajo.
+    public static Sprite PanelSprite(Color fill, Color border, int radius, int borderPx, Color? rim = null)
     {
-        string key = $"panel{fill}{border}{radius}{borderPx}";
+        string key = $"panel{fill}{border}{radius}{borderPx}{rim}";
         if (sprites.TryGetValue(key, out Sprite cached))
             return cached;
 
-        int size = radius * 2 + 8;
-        var pixels = new Color[size * size];
+        const int band = 48; // zona central alta para que el degradado se estire suave
+        int width = radius * 2 + 8;
+        int height = radius * 2 + 8 + band;
+        float rimPx = rim.HasValue ? 3f : 0f;
+        var pixels = new Color[width * height];
 
-        for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
         {
-            float outer = Coverage(RoundRect(x, y, 0, 0, size, size, radius));
-            float inner = Coverage(RoundRect(x, y, borderPx, borderPx, size - borderPx, size - borderPx, radius - borderPx));
-            Color c = Color.Lerp(border, fill, inner);
+            float outer = Coverage(RoundRect(x, y, 0, 0, width, height, radius));
+            float inside = RoundRect(x, y, borderPx, borderPx, width - borderPx, height - borderPx, radius - borderPx);
+            float face = Coverage(inside + rimPx);
+            float bevel = face - Coverage(inside + rimPx + 3f);
+            float t = (y + 0.5f) / height;
+
+            Color faceColor = Color.Lerp(Shade(fill, 0.82f), Shade(fill, 1.12f), Mathf.SmoothStep(0f, 1f, t));
+            faceColor = Color.Lerp(faceColor, Color.white, bevel * Mathf.Clamp01((t - 0.5f) * 2f) * 0.35f);
+            faceColor = Color.Lerp(faceColor, Color.black, bevel * Mathf.Clamp01((0.5f - t) * 2f) * 0.45f);
+            faceColor.a = fill.a;
+
+            Color c = Color.Lerp(Color.Lerp(border, rim ?? border, Coverage(inside)), faceColor, face);
             c.a *= outer;
-            pixels[y * size + x] = c;
+            pixels[y * width + x] = c;
         }
 
         int slice = radius + 2;
-        return sprites[key] = MakeSprite(pixels, size, size, new Vector4(slice, slice, slice, slice));
+        return sprites[key] = MakeSprite(pixels, width, height, new Vector4(slice, slice, slice, slice));
     }
+
+    private static Color Shade(Color color, float amount) =>
+        new Color(Mathf.Clamp01(color.r * amount), Mathf.Clamp01(color.g * amount), Mathf.Clamp01(color.b * amount), color.a);
 
     // Botón de caramelo: cara con degradado y brillo, labio más oscuro abajo y contorno de tinta.
     public static Sprite SlabSprite(Slab slab, int radius = 14, int borderPx = 3)
@@ -157,8 +211,11 @@ public static class HeistUITheme
 
             float t = Mathf.Clamp01((y + 0.5f - faceBottom) / (faceTop - faceBottom));
             Color faceColor = Color.Lerp(slab.Bottom, slab.Top, Mathf.SmoothStep(0f, 1f, t));
-            if (t > 0.78f)
-                faceColor = Color.Lerp(faceColor, Color.white, 0.22f);
+
+            // Brillo de caramelo en la mitad de arriba y un filo de luz pegado al borde superior.
+            faceColor = Color.Lerp(faceColor, Color.white, 0.3f * Mathf.SmoothStep(0.55f, 1f, t));
+            float edge = face - Coverage(RoundRect(x, y, borderPx + 2, faceBottom + 2, width - borderPx - 2, faceTop - 2, radius - borderPx - 2));
+            faceColor = Color.Lerp(faceColor, Color.white, edge * 0.4f * t);
 
             Color c = Color.Lerp(Color.Lerp(Ink, slab.Lip, inner), faceColor, face);
             c.a = outer;
@@ -292,9 +349,31 @@ public static class HeistUITheme
         return image;
     }
 
-    public static UnityEngine.UI.Image Panel(GameObject go, Color fill, Color border, int radius = 22, int borderPx = 4)
+    // Los paneles en relieve proyectan una sombra corta; los hundidos (DuskSunken, como los campos de texto) no.
+    public static UnityEngine.UI.Image Panel(GameObject go, Color fill, Color border, int radius = 22, int borderPx = 4, Color? rim = null)
     {
-        return SetImage(go, PanelSprite(fill, border, radius, borderPx), Color.white);
+        UnityEngine.UI.Image image = SetImage(go, PanelSprite(fill, border, radius, borderPx, rim), Color.white);
+        if (fill != DuskSunken)
+            Drop(image, 4f, 0.3f);
+        return image;
+    }
+
+    // Sombra dura desplazada hacia abajo: hace que paneles y botones parezcan despegados de la pantalla.
+    public static void Drop(UnityEngine.UI.Graphic graphic, float distance, float alpha)
+    {
+        if (graphic == null)
+            return;
+
+        var shadow = graphic.GetComponent<UnityEngine.UI.Shadow>();
+        if (shadow is UnityEngine.UI.Outline)
+            return; // un contorno puesto por el equipo: no se toca
+
+        if (shadow == null)
+            shadow = graphic.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+
+        shadow.effectColor = new Color(0f, 0f, 0f, alpha);
+        shadow.effectDistance = new Vector2(0f, -distance);
+        shadow.useGraphicAlpha = true;
     }
 
     public static TMP_Text Label(Transform parent, string text, float size, bool useDisplay, Color color,
@@ -314,7 +393,7 @@ public static class HeistUITheme
     {
         RectTransform window = NewRect("Window", parent);
         Place(window, Vector2.zero, size);
-        Panel(window.gameObject, Dusk, Ink);
+        Drop(Panel(window.gameObject, Dusk, Ink, 22, 4, Brass), 14f, 0.5f);
 
         RectTransform head = NewRect("Header", window);
         head.anchorMin = new Vector2(0f, 1f);
@@ -322,7 +401,9 @@ public static class HeistUITheme
         head.pivot = new Vector2(0.5f, 1f);
         head.anchoredPosition = new Vector2(0f, -8f);
         head.sizeDelta = new Vector2(-16f, 72f);
-        SetImage(head.gameObject, SlabSprite(header), Color.white).raycastTarget = false;
+        UnityEngine.UI.Image headImage = SetImage(head.gameObject, SlabSprite(header), Color.white);
+        headImage.raycastTarget = false;
+        Drop(headImage, 5f, 0.35f);
 
         TMP_Text titleText = Label(head, title, 44, true, TextHi, TextAlignmentOptions.Center, 0.25f);
         Stretch(titleText.rectTransform, 16f, Lip, 16f, 0f);
@@ -359,6 +440,7 @@ public static class HeistUITheme
         image.raycastTarget = true;
         button.targetGraphic = image;
         button.transition = UnityEngine.UI.Selectable.Transition.ColorTint;
+        Drop(image, 6f, 0.4f);
 
         UnityEngine.UI.ColorBlock colors = button.colors;
         colors.normalColor = Color.white;

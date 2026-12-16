@@ -16,7 +16,16 @@ public static class ServicesBootstrap
 
         // Interfaz con el estilo del juego: retoca la UI de la escena y crea el menú de pausa
         // (estadísticas y privacidad incluidas). Vive con la escena, no entre escenas.
-        HeistUISkin.Apply();
+        // Si algo del retoque falla, el juego sigue con su interfaz de siempre y el menú y el audio se crean igual.
+        try
+        {
+            HeistUISkin.Apply();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogException(e);
+        }
+
         new GameObject("[HeistUI]").AddComponent<PauseMenuUI>();
         new GameObject("[HeistAudio]").AddComponent<GameAudio>();
     }

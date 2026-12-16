@@ -248,7 +248,7 @@ public class PauseMenuUI : MonoBehaviour
         SetImage(root.gameObject, null, Backdrop);
         pauseRoot = root.gameObject;
 
-        Window(root, new Vector2(1060f, 760f), "PAUSA", Orchid, out RectTransform body);
+        Window(root, new Vector2(1060f, 760f), "PAUSA", Velvet, out RectTransform body);
 
         // Pestañas.
         RectTransform tabsRow = NewRect("Pestañas", body);
@@ -447,10 +447,10 @@ public class PauseMenuUI : MonoBehaviour
         TMP_Text label = Label(group, name, 24, false, TextMid, TextAlignmentOptions.Right);
         Place(label.rectTransform, new Vector2(-120f, 0f), new Vector2(140f, 50f));
 
-        Button(group, "-", Neutral, new Vector2(-15f, 2f), new Vector2(56f, 50f), 46, () => { change(-0.1f); Refresh(); });
+        Button(group, "-", Neutral, new Vector2(-15f, 2f), new Vector2(56f, 50f), 40, () => { change(-0.1f); Refresh(); });
         TMP_Text value = Label(group, "", 28, true, TextHi);
         Place(value.rectTransform, new Vector2(62f, 0f), new Vector2(90f, 50f));
-        Button(group, "+", Neutral, new Vector2(140f, 2f), new Vector2(56f, 50f), 46, () => { change(0.1f); Refresh(); });
+        Button(group, "+", Neutral, new Vector2(140f, 2f), new Vector2(56f, 50f), 40, () => { change(0.1f); Refresh(); });
         return value;
     }
 
@@ -505,7 +505,7 @@ public class PauseMenuUI : MonoBehaviour
         bar.anchorMin = bar.anchorMax = bar.pivot = new Vector2(0.5f, 0f);
         bar.anchoredPosition = new Vector2(0f, 24f);
         bar.sizeDelta = new Vector2(1180f, 150f);
-        Panel(bar.gameObject, Dusk, Lagoon.Bottom, 18, 4);
+        Panel(bar.gameObject, Dusk, Jade.Bottom, 18, 4);
         privacyPrompt = bar.gameObject;
 
         TMP_Text title = Label(bar, "PRIVACIDAD", 32, true, TextHi, TextAlignmentOptions.TopLeft);
@@ -580,7 +580,7 @@ public class PauseMenuUI : MonoBehaviour
             var rt = (RectTransform)changePanel.transform;
             rt.SetParent(page, false);
             Stretch(rt, 40f, 10f, 40f, 10f);
-            Panel(changePanel, DuskRaised, Bubblegum.Bottom, 18, 5).raycastTarget = true;
+            Panel(changePanel, DuskRaised, Premium.Bottom, 18, 5).raycastTarget = true;
 
             TMP_Text request = HeistUISkin.Field<TMP_Text>(roleSwap, "textoSolicitud");
             if (request != null)

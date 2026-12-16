@@ -77,7 +77,7 @@ public class RoleInfoPage : MonoBehaviour
         RectTransform passive = Top(NewRect("Pasiva", c), 288f, 82f);
         Panel(passive.gameObject, DuskRaised, Ink, 14, 3).raycastTarget = false;
         passiveCard = passive.gameObject;
-        TMP_Text passiveTitle = Label(passive, "PASIVA", 28, true, Lagoon.Top, TextAlignmentOptions.Left, 0.22f);
+        TMP_Text passiveTitle = Label(passive, "PASIVA", 28, true, Jade.Top, TextAlignmentOptions.Left, 0.22f);
         RectTransform passiveTitleRt = passiveTitle.rectTransform;
         passiveTitleRt.anchorMin = Vector2.zero;
         passiveTitleRt.anchorMax = new Vector2(0f, 1f);

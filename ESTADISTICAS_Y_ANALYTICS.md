@@ -86,7 +86,7 @@ Las acciones repetidas (patadas, tiempo por rol) no generan un evento cada vez: 
 
 ## Interfaz del juego
 
-Toda la interfaz usa el estilo "Ink and Candy" de la guía de UI de LihFolk: paneles violeta oscuro (`#2D2852`) con contorno de tinta (`#160F2B`), botones de caramelo con labio inferior y una cabecera de color en cada ventana. Los scripts están en `Assets/Scripts/UI/`.
+La interfaz usa los colores del propio banco, sacados de capturas del juego: paneles azul marino (`#1E2735`) con contorno de tinta (`#0B0F17`) y ribete de latón (`#D6A84A`, como los postes de las cuerdas), cabeceras de terciopelo rojo, madera, jade y acero, y botones de caramelo (verde billete, latón, acero, rojo alarma). Todo tiene relieve: los paneles son más claros arriba con un bisel de luz y sombra, los botones tienen brillo y un labio más grueso, paneles y botones proyectan sombra, y los títulos llevan contorno y sombra sólida (material "Relieve" creado a partir de `Bangers SDF - Drop Shadow`, que ya está en Resources para que funcione también en la build). Los scripts están en `Assets/Scripts/UI/`.
 
 | Script | Qué hace |
 |---|---|
