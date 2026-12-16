@@ -25,7 +25,9 @@ Cambios en scripts existentes:
 - `RelayManager` usa `UnityServicesInitializer.InitializeAsync()` en vez de inicializar por su cuenta.
 - `Interactable.InteractuarNet()` y `NPCInteractable.InteractuarNet()` devuelven `bool` (true si la interacción se completó).
 - `PlayerInteractor`: si la interacción se completa, el servidor avisa al `PlayerStatsTracker` del jugador (misión o NPC atendido).
-- `PlayerPunch`: el puñetazo también golpea y empuja a otros jugadores (el empujón lo aplica el dueño del jugador golpeado, que es quien mueve su personaje). Avisa a las estadísticas de cada patada válida. El archivo pasa a UTF-8.
+- `PlayerPunch`: solo avisa a las estadísticas. Una patada a un NPC cuenta cuando el servidor la valida, y un golpe a otro jugador lo cuenta su dueño. La lógica del puñetazo no cambia: golpear a un jugador sigue sin tener efecto en el juego.
+
+Ningún cambio altera la lógica del juego: solo se añaden avisos a las estadísticas.
 - `PlayerArmature_Networked.prefab` lleva el componente `PlayerStatsTracker`.
 
 ## Datos guardados (Cloud Save, clave `playerStats`)
@@ -35,7 +37,7 @@ Cambios en scripts existentes:
 | `matchesPlayed` | Partidas jugadas |
 | `matchesRed`, `matchesBlue`, `matchesGreen`, `matchesYellow` | Partidas según el rol con el que empezó |
 | `npcsKicked` | NPCs pateados |
-| `playersKicked` | Jugadores pateados |
+| `playersKicked` | Jugadores pateados (golpes a otros jugadores; en el juego no tienen efecto) |
 | `bestScore` | Récord: mejor puntuación de equipo al acabar una partida |
 | `totalScore` | Puntos históricos: suma de la puntuación final de todas las partidas |
 | `secondsPlayed` | Tiempo total jugado (segundos) |

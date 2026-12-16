@@ -149,8 +149,9 @@ public class PlayerStatsTracker : NetworkBehaviour
         dirty = true;
     }
 
-    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
-    public void PlayerKickedRpc()
+    // Lo llama el propio dueño desde PlayerPunch: golpear a otro jugador
+    // no tiene efecto en el juego, solo se cuenta para las estadísticas.
+    public void RegisterPlayerKick()
     {
         if (match == null)
             return;
