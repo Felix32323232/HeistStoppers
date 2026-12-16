@@ -29,6 +29,8 @@ public class PauseMenuUI : MonoBehaviour
     private TMP_Text statsStatus;
     private UnityEngine.UI.Button consentButton;
     private GameObject debugRow;
+    private TMP_Text generalValue;
+    private TMP_Text musicValue;
     private TMP_Text debugStatus;
     private GameObject privacyPrompt;
     private AnalyticsConsentManager consent;
@@ -82,6 +84,9 @@ public class PauseMenuUI : MonoBehaviour
         bool escOpen = escPanel != null && escPanel.activeSelf;
         bool changeOpen = changePanel != null && changePanel.activeSelf;
         bool pausePressed = Input.GetKeyDown(pauseKey);
+
+        if (changeOpen && !changeWasOpen)
+            GameAudio.PlayUi(HeistSounds.Notify);
 
         if (escOpen && !escWasOpen)
         {
@@ -151,6 +156,7 @@ public class PauseMenuUI : MonoBehaviour
             open = true;
             pauseRoot.SetActive(true);
             SuspendPlayerInput();
+            GameAudio.PlayUi(HeistSounds.Open, 0.7f);
         }
 
         SetTab(newTab);
@@ -159,6 +165,9 @@ public class PauseMenuUI : MonoBehaviour
 
     private void Close(bool closeRoleMenu)
     {
+        if (open)
+            GameAudio.PlayUi(HeistSounds.Close, 0.6f);
+
         open = false;
         if (pauseRoot != null)
             pauseRoot.SetActive(false);
@@ -366,42 +375,83 @@ public class PauseMenuUI : MonoBehaviour
         row.anchorMax = new Vector2(1f, 1f);
         row.pivot = new Vector2(0.5f, 1f);
         row.anchoredPosition = Vector2.zero;
-        row.sizeDelta = new Vector2(0f, 150f);
+        row.sizeDelta = new Vector2(0f, 130f);
         Panel(row.gameObject, DuskRaised, Ink, 14, 3).raycastTarget = false;
 
         TMP_Text title = Label(row, "Compartir datos de juego", 34, true, TextHi, TextAlignmentOptions.TopLeft);
-        Stretch(title.rectTransform, 24f, 80f, 230f, 18f);
+        Stretch(title.rectTransform, 24f, 76f, 230f, 14f);
         TMP_Text desc = Label(row,
             "Datos anónimos con Unity Analytics (rol, misiones, tiempo de partida) para mejorar el juego. " +
             "Sin tu permiso no se envía nada.",
             21, false, TextMid, TextAlignmentOptions.TopLeft);
-        Stretch(desc.rectTransform, 24f, 14f, 230f, 66f);
+        Stretch(desc.rectTransform, 24f, 10f, 230f, 60f);
+        ShrinkToFit(desc, 0.8f);
 
         consentButton = Button(row, "NO", Locked, Vector2.zero, new Vector2(180f, 80f), 36, ToggleConsent);
         var consentRt = (RectTransform)consentButton.transform;
         consentRt.anchorMin = consentRt.anchorMax = consentRt.pivot = new Vector2(1f, 0.5f);
         consentRt.anchoredPosition = new Vector2(-24f, 0f);
 
+        BuildSoundRow(page);
+
         RectTransform keys = NewRect("Controles", page);
         keys.anchorMin = new Vector2(0f, 1f);
         keys.anchorMax = new Vector2(1f, 1f);
         keys.pivot = new Vector2(0.5f, 1f);
-        keys.anchoredPosition = new Vector2(0f, -166f);
-        keys.sizeDelta = new Vector2(0f, 230f);
+        keys.anchoredPosition = new Vector2(0f, -234f);
+        keys.sizeDelta = new Vector2(0f, 162f);
         Panel(keys.gameObject, DuskRaised, Ink, 14, 3).raycastTarget = false;
 
         TMP_Text keysTitle = Label(keys, "CONTROLES", 30, true, TextHi, TextAlignmentOptions.TopLeft);
-        Stretch(keysTitle.rectTransform, 24f, 170f, 24f, 16f);
+        Stretch(keysTitle.rectTransform, 24f, 112f, 24f, 12f);
         TMP_Text keysText = Label(keys,
             "<b>ESC</b>  Pausa          <b>I</b>  Tu rol          <b>TAB</b>  Estadísticas\n" +
             "<b>F5</b>  Sincronizar con la nube          <b>F6</b>  Privacidad\n" +
             "<b>1-4</b>  Cambiar de rol (pestaña CAMBIAR ROL)          <b>Y / N</b>  Responder a un cambio",
             24, false, TextMid, TextAlignmentOptions.TopLeft);
-        keysText.lineSpacing = 18f;
-        Stretch(keysText.rectTransform, 24f, 16f, 24f, 64f);
+        keysText.lineSpacing = 6f;
+        Stretch(keysText.rectTransform, 24f, 8f, 24f, 52f);
+        ShrinkToFit(keysText, 0.8f);
 
         if (Debug.isDebugBuild)
             BuildDebugRow(page);
+    }
+
+    // Volumen general (todo el juego, pasos incluidos) y de la música, de 10 en 10.
+    private void BuildSoundRow(RectTransform page)
+    {
+        RectTransform row = NewRect("Sonido", page);
+        row.anchorMin = new Vector2(0f, 1f);
+        row.anchorMax = new Vector2(1f, 1f);
+        row.pivot = new Vector2(0.5f, 1f);
+        row.anchoredPosition = new Vector2(0f, -142f);
+        row.sizeDelta = new Vector2(0f, 80f);
+        Panel(row.gameObject, DuskRaised, Ink, 14, 3).raycastTarget = false;
+
+        TMP_Text title = Label(row, "SONIDO", 30, true, TextHi, TextAlignmentOptions.Left);
+        title.rectTransform.anchorMin = Vector2.zero;
+        title.rectTransform.anchorMax = new Vector2(0f, 1f);
+        title.rectTransform.pivot = new Vector2(0f, 0.5f);
+        title.rectTransform.anchoredPosition = new Vector2(24f, 0f);
+        title.rectTransform.sizeDelta = new Vector2(150f, 0f);
+
+        generalValue = Stepper(row, "GENERAL", new Vector2(-170f, 0f), step => GameAudio.General += step);
+        musicValue = Stepper(row, "MÚSICA", new Vector2(250f, 0f), step => GameAudio.Music += step);
+    }
+
+    private TMP_Text Stepper(RectTransform row, string name, Vector2 position, System.Action<float> change)
+    {
+        RectTransform group = NewRect(name, row);
+        Place(group, position, new Vector2(380f, 60f));
+
+        TMP_Text label = Label(group, name, 24, false, TextMid, TextAlignmentOptions.Right);
+        Place(label.rectTransform, new Vector2(-120f, 0f), new Vector2(140f, 50f));
+
+        Button(group, "-", Neutral, new Vector2(-15f, 2f), new Vector2(56f, 50f), 46, () => { change(-0.1f); Refresh(); });
+        TMP_Text value = Label(group, "", 28, true, TextHi);
+        Place(value.rectTransform, new Vector2(62f, 0f), new Vector2(90f, 50f));
+        Button(group, "+", Neutral, new Vector2(140f, 2f), new Vector2(56f, 50f), 46, () => { change(0.1f); Refresh(); });
+        return value;
     }
 
     // Solo en el editor y en builds de desarrollo, y solo lo ve el host.
@@ -576,6 +626,11 @@ public class PauseMenuUI : MonoBehaviour
 
         if (debugRow != null)
             debugRow.SetActive(NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer);
+
+        if (generalValue != null)
+            generalValue.text = Mathf.RoundToInt(GameAudio.General * 100f) + "%";
+        if (musicValue != null)
+            musicValue.text = Mathf.RoundToInt(GameAudio.Music * 100f) + "%";
 
         bool consentOn = AnalyticsConsentManager.HasConsent;
         SetSlab(consentButton, consentOn ? Go : Locked);

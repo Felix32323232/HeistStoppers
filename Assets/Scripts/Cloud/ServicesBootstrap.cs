@@ -18,5 +18,6 @@ public static class ServicesBootstrap
         // (estadísticas y privacidad incluidas). Vive con la escena, no entre escenas.
         HeistUISkin.Apply();
         new GameObject("[HeistUI]").AddComponent<PauseMenuUI>();
+        new GameObject("[HeistAudio]").AddComponent<GameAudio>();
     }
 }
