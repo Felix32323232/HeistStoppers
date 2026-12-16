@@ -6,7 +6,8 @@ using UnityEngine.UnityConsent;
 #endif
 
 // Consentimiento de Analytics. Sin respuesta del jugador no se envía nada.
-// La elección se guarda en PlayerPrefs y se puede cambiar en cualquier momento con F6.
+// La elección se guarda en PlayerPrefs y se puede cambiar en cualquier momento con F6
+// o en Pausa > Ajustes. El aviso para elegir lo muestra PauseMenuUI.
 public class AnalyticsConsentManager : MonoBehaviour
 {
     private const string PrefsKey = "HeistStoppers.AnalyticsConsent";
@@ -66,28 +67,5 @@ public class AnalyticsConsentManager : MonoBehaviour
         else
             AnalyticsService.Instance.StopDataCollection();
 #endif
-    }
-
-    private void OnGUI()
-    {
-        if (HasAnswered)
-            return;
-
-        const float width = 460f;
-        const float height = 150f;
-        Rect box = new Rect((Screen.width - width) / 2f, Screen.height - height - 20f, width, height);
-
-        GUI.Box(box, "Privacidad");
-        GUI.Label(
-            new Rect(box.x + 15f, box.y + 25f, width - 30f, 70f),
-            "HeistStoppers usa Unity Analytics para recoger datos anónimos de juego " +
-            "(rol, misiones, tiempo de partida) y mejorar el juego. " +
-            "Puedes cambiar tu elección cuando quieras con " + toggleKey + ".");
-
-        if (GUI.Button(new Rect(box.x + 15f, box.y + 105f, 200f, 30f), "Aceptar"))
-            SetConsent(true);
-
-        if (GUI.Button(new Rect(box.x + width - 215f, box.y + 105f, 200f, 30f), "Rechazar"))
-            SetConsent(false);
     }
 }

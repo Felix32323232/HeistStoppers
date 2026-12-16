@@ -1,0 +1,576 @@
+using TMPro;
+using Unity.Netcode;
+using UnityEngine;
+using static HeistUITheme;
+
+// Menú de pausa (Escape) con pestañas:
+//   ROL           el menú de cambio de rol del equipo (RoleSwapUI), metido aquí dentro;
+//   ESTADÍSTICAS  las estadísticas del jugador guardadas en Cloud Save (también con TAB);
+//   AJUSTES       la privacidad de Analytics y los controles.
+// Es multijugador, así que la partida no se congela: mientras está abierto solo se libera
+// el ratón y se ignoran la cámara y el puñetazo de tu jugador, para poder hacer clic.
+public class PauseMenuUI : MonoBehaviour
+{
+    private enum Tab { Rol, Estadisticas, Ajustes }
+
+    [SerializeField] private KeyCode pauseKey = KeyCode.Escape;
+    [SerializeField] private KeyCode statsKey = KeyCode.Tab;
+    [SerializeField] private KeyCode syncKey = KeyCode.F5;
+
+    private GameObject pauseRoot;
+    private RectTransform[] pages;
+    private UnityEngine.UI.Button[] tabButtons;
+    private TMP_Text rolHint;
+    private TMP_Text[] statValues;
+    private TMP_Text[] roleValues;
+    private TMP_Text statsStatus;
+    private UnityEngine.UI.Button consentButton;
+    private GameObject privacyPrompt;
+    private AnalyticsConsentManager consent;
+
+    private RoleSwapUI roleSwap;
+    private GameObject escPanel;
+    private GameObject changePanel;
+    private bool escWasOpen;
+    private bool changeWasOpen;
+
+    private bool open;
+    private Tab tab;
+    private float nextRefresh;
+
+    // Lo que se cambia al abrir y se devuelve al cerrar.
+    private CursorLockMode savedLock;
+    private bool savedVisible;
+    private StarterAssets.StarterAssetsInputs pausedInput;
+    private bool savedCursorLocked;
+    private bool savedLookInput;
+    private PlayerPunch pausedPunch;
+
+    private void Start()
+    {
+        consent = FindAnyObjectByType<AnalyticsConsentManager>();
+
+        var canvasGo = new GameObject("[HeistUI Canvas]", typeof(RectTransform), typeof(Canvas),
+            typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
+        canvasGo.transform.SetParent(transform, false);
+        canvasGo.layer = 5;
+
+        var canvas = canvasGo.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+
+        var scaler = canvasGo.GetComponent<UnityEngine.UI.CanvasScaler>();
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        BuildPause(canvasGo.transform);
+        BuildPrivacyPrompt(canvasGo.transform);
+        AdoptRoleSwapMenu();
+
+        pauseRoot.SetActive(false);
+    }
+
+    private void LateUpdate()
+    {
+        // Va en LateUpdate para ver lo que RoleSwapUI ha hecho este mismo frame con Escape.
+        bool escOpen = escPanel != null && escPanel.activeSelf;
+        bool changeOpen = changePanel != null && changePanel.activeSelf;
+        bool pausePressed = Input.GetKeyDown(pauseKey);
+
+        if (escOpen && !escWasOpen)
+        {
+            // RoleSwapUI ha abierto su menú: con Escape, o solo por una solicitud de cambio.
+            if (open && pausePressed && !changeOpen)
+                Close(true);
+            else
+                Open(Tab.Rol);
+        }
+        else if (!escOpen && escWasOpen)
+        {
+            // RoleSwapUI lo ha cerrado (Escape, cambio de rol hecho o fin de la partida).
+            if (open)
+                Close(false);
+        }
+        else if (changeOpen && !changeWasOpen)
+        {
+            Open(Tab.Rol);
+        }
+        else if (pausePressed)
+        {
+            if (open)
+                Close(true);
+            else
+                Open(Tab.Estadisticas);
+        }
+        else if (Input.GetKeyDown(statsKey))
+        {
+            if (open && tab == Tab.Estadisticas)
+                Close(true);
+            else
+                Open(Tab.Estadisticas);
+        }
+
+        escWasOpen = escPanel != null && escPanel.activeSelf;
+        changeWasOpen = changePanel != null && changePanel.activeSelf;
+
+        if (Input.GetKeyDown(syncKey))
+            Sync();
+
+        if (privacyPrompt != null)
+            privacyPrompt.SetActive(!open && !AnalyticsConsentManager.HasAnswered);
+
+        if (open && Time.unscaledTime >= nextRefresh)
+        {
+            nextRefresh = Time.unscaledTime + 0.25f;
+            Refresh();
+        }
+    }
+
+    // ----- Abrir y cerrar -----
+
+    private void Open(Tab newTab)
+    {
+        if (!open)
+        {
+            open = true;
+            pauseRoot.SetActive(true);
+            SuspendPlayerInput();
+        }
+
+        SetTab(newTab);
+        Refresh();
+    }
+
+    private void Close(bool closeRoleMenu)
+    {
+        open = false;
+        if (pauseRoot != null)
+            pauseRoot.SetActive(false);
+
+        if (closeRoleMenu && escPanel != null && escPanel.activeSelf && roleSwap != null)
+        {
+            // CerrarMenu es privado en RoleSwapUI; SendMessage lo llama sin tener que modificar ese script.
+            roleSwap.SendMessage("CerrarMenu", SendMessageOptions.DontRequireReceiver);
+            if (escPanel.activeSelf)
+                escPanel.SetActive(false);
+        }
+
+        escWasOpen = escPanel != null && escPanel.activeSelf;
+        ResumePlayerInput();
+    }
+
+    private void SuspendPlayerInput()
+    {
+        savedLock = Cursor.lockState;
+        savedVisible = Cursor.visible;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        NetworkObject player = NetworkManager.Singleton != null && NetworkManager.Singleton.LocalClient != null
+            ? NetworkManager.Singleton.LocalClient.PlayerObject
+            : null;
+
+        if (player == null)
+            return;
+
+        pausedInput = player.GetComponentInChildren<StarterAssets.StarterAssetsInputs>();
+        if (pausedInput != null)
+        {
+            savedCursorLocked = pausedInput.cursorLocked;
+            savedLookInput = pausedInput.cursorInputForLook;
+            pausedInput.cursorLocked = false;
+            pausedInput.cursorInputForLook = false;
+            pausedInput.LookInput(Vector2.zero);
+        }
+
+        // Si no, cada clic en el menú sería también un puñetazo.
+        pausedPunch = player.GetComponent<PlayerPunch>();
+        if (pausedPunch != null && pausedPunch.enabled)
+            pausedPunch.enabled = false;
+        else
+            pausedPunch = null;
+    }
+
+    private void ResumePlayerInput()
+    {
+        if (pausedInput != null)
+        {
+            pausedInput.cursorLocked = savedCursorLocked;
+            pausedInput.cursorInputForLook = savedLookInput;
+        }
+
+        if (pausedPunch != null)
+            pausedPunch.enabled = true;
+
+        pausedInput = null;
+        pausedPunch = null;
+        Cursor.lockState = savedLock;
+        Cursor.visible = savedVisible;
+    }
+
+    private void OnDisable()
+    {
+        if (open)
+            Close(false);
+    }
+
+    // ----- Construcción -----
+
+    private void BuildPause(Transform canvas)
+    {
+        RectTransform root = NewRect("Pausa", canvas);
+        Stretch(root);
+        SetImage(root.gameObject, null, Backdrop);
+        pauseRoot = root.gameObject;
+
+        Window(root, new Vector2(1060f, 760f), "PAUSA", Orchid, out RectTransform body);
+
+        // Pestañas.
+        RectTransform tabsRow = NewRect("Pestañas", body);
+        tabsRow.anchorMin = new Vector2(0f, 1f);
+        tabsRow.anchorMax = new Vector2(1f, 1f);
+        tabsRow.pivot = new Vector2(0.5f, 1f);
+        tabsRow.anchoredPosition = Vector2.zero;
+        tabsRow.sizeDelta = new Vector2(0f, 72f);
+        var row = tabsRow.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        row.spacing = 12f;
+        row.childControlWidth = row.childControlHeight = true;
+        row.childForceExpandWidth = row.childForceExpandHeight = true;
+
+        string[] names = { "ROL", "ESTADÍSTICAS", "AJUSTES" };
+        tabButtons = new UnityEngine.UI.Button[names.Length];
+        pages = new RectTransform[names.Length];
+
+        for (int i = 0; i < names.Length; i++)
+        {
+            Tab target = (Tab)i;
+            tabButtons[i] = Button(tabsRow, names[i], Neutral, Vector2.zero, new Vector2(300f, 72f), 32, () => SetTab(target));
+
+            pages[i] = NewRect(names[i], body);
+            Stretch(pages[i], 0f, 92f, 0f, 88f);
+        }
+
+        UnityEngine.UI.Button resume = Button(body, "CONTINUAR", Go, Vector2.zero, new Vector2(340f, 80f), 36, () => Close(true));
+        var continueRt = (RectTransform)resume.transform;
+        continueRt.anchorMin = continueRt.anchorMax = continueRt.pivot = new Vector2(0.5f, 0f);
+        continueRt.anchoredPosition = Vector2.zero;
+
+        BuildRolPage(pages[(int)Tab.Rol]);
+        BuildStatsPage(pages[(int)Tab.Estadisticas]);
+        BuildSettingsPage(pages[(int)Tab.Ajustes]);
+    }
+
+    private void BuildRolPage(RectTransform page)
+    {
+        rolHint = Label(page, "Podrás cambiar de rol cuando empiece la partida y estés listo.", 30, false, TextMid);
+    }
+
+    private static readonly string[] StatNames =
+    {
+        "PARTIDAS JUGADAS", "RÉCORD DE PUNTOS", "PUNTOS HISTÓRICOS", "TIEMPO JUGADO",
+        "NPCS ATENDIDOS", "MISIONES", "NPCS PATEADOS", "JUGADORES PATEADOS"
+    };
+
+    private void BuildStatsPage(RectTransform page)
+    {
+        RectTransform grid = NewRect("Tarjetas", page);
+        grid.anchorMin = new Vector2(0f, 1f);
+        grid.anchorMax = new Vector2(1f, 1f);
+        grid.pivot = new Vector2(0.5f, 1f);
+        grid.anchoredPosition = Vector2.zero;
+        grid.sizeDelta = new Vector2(0f, 222f);
+        var layout = grid.gameObject.AddComponent<UnityEngine.UI.GridLayoutGroup>();
+        layout.cellSize = new Vector2(243f, 105f);
+        layout.spacing = new Vector2(12f, 12f);
+        layout.constraint = UnityEngine.UI.GridLayoutGroup.Constraint.FixedColumnCount;
+        layout.constraintCount = 4;
+        layout.childAlignment = TextAnchor.UpperCenter;
+
+        statValues = new TMP_Text[StatNames.Length];
+        for (int i = 0; i < StatNames.Length; i++)
+            statValues[i] = Card(grid, StatNames[i], Ink);
+
+        TMP_Text byRole = Label(page, "POR ROL", 30, true, TextHi, TextAlignmentOptions.Left);
+        byRole.rectTransform.anchorMin = new Vector2(0f, 1f);
+        byRole.rectTransform.anchorMax = new Vector2(1f, 1f);
+        byRole.rectTransform.pivot = new Vector2(0.5f, 1f);
+        byRole.rectTransform.anchoredPosition = new Vector2(0f, -236f);
+        byRole.rectTransform.sizeDelta = new Vector2(-8f, 36f);
+
+        RectTransform roleRow = NewRect("Roles", page);
+        roleRow.anchorMin = new Vector2(0f, 1f);
+        roleRow.anchorMax = new Vector2(1f, 1f);
+        roleRow.pivot = new Vector2(0.5f, 1f);
+        roleRow.anchoredPosition = new Vector2(0f, -278f);
+        roleRow.sizeDelta = new Vector2(0f, 105f);
+        var roleLayout = roleRow.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        roleLayout.spacing = 12f;
+        roleLayout.childControlWidth = roleLayout.childControlHeight = true;
+        roleLayout.childForceExpandWidth = roleLayout.childForceExpandHeight = true;
+
+        RoleManager.Role[] roles = { RoleManager.Role.Red, RoleManager.Role.Blue, RoleManager.Role.Green, RoleManager.Role.Yellow };
+        string[] roleNames = { "ROJO", "AZUL", "VERDE", "AMARILLO" };
+        roleValues = new TMP_Text[roles.Length];
+        for (int i = 0; i < roles.Length; i++)
+            roleValues[i] = Card(roleRow, roleNames[i], ForRole(roles[i]).Bottom);
+
+        statsStatus = Label(page, "", 22, false, TextLow, TextAlignmentOptions.Left);
+        statsStatus.rectTransform.anchorMin = Vector2.zero;
+        statsStatus.rectTransform.anchorMax = new Vector2(1f, 0f);
+        statsStatus.rectTransform.pivot = Vector2.zero;
+        statsStatus.rectTransform.anchoredPosition = Vector2.zero;
+        statsStatus.rectTransform.sizeDelta = new Vector2(-320f, 64f);
+
+        UnityEngine.UI.Button sync = Button(page, "SINCRONIZAR", Info, Vector2.zero, new Vector2(290f, 68f), 30, Sync);
+        var syncRt = (RectTransform)sync.transform;
+        syncRt.anchorMin = syncRt.anchorMax = syncRt.pivot = new Vector2(1f, 0f);
+        syncRt.anchoredPosition = Vector2.zero;
+    }
+
+    // Tarjeta con un título pequeño arriba y el valor grande debajo. Devuelve el texto del valor.
+    private static TMP_Text Card(Transform parent, string title, Color border)
+    {
+        RectTransform card = NewRect(title, parent);
+        Panel(card.gameObject, DuskRaised, border, 14, 4).raycastTarget = false;
+
+        TMP_Text caption = Label(card, title, 20, false, TextMid);
+        Stretch(caption.rectTransform, 10f, 58f, 10f, 8f);
+
+        TMP_Text value = Label(card, "—", 40, true, TextHi);
+        Stretch(value.rectTransform, 10f, 8f, 10f, 38f);
+        return value;
+    }
+
+    private void BuildSettingsPage(RectTransform page)
+    {
+        RectTransform row = NewRect("Privacidad", page);
+        row.anchorMin = new Vector2(0f, 1f);
+        row.anchorMax = new Vector2(1f, 1f);
+        row.pivot = new Vector2(0.5f, 1f);
+        row.anchoredPosition = Vector2.zero;
+        row.sizeDelta = new Vector2(0f, 150f);
+        Panel(row.gameObject, DuskRaised, Ink, 14, 3).raycastTarget = false;
+
+        TMP_Text title = Label(row, "Compartir datos de juego", 34, true, TextHi, TextAlignmentOptions.TopLeft);
+        Stretch(title.rectTransform, 24f, 80f, 230f, 18f);
+        TMP_Text desc = Label(row,
+            "Datos anónimos con Unity Analytics (rol, misiones, tiempo de partida) para mejorar el juego. " +
+            "Sin tu permiso no se envía nada.",
+            21, false, TextMid, TextAlignmentOptions.TopLeft);
+        Stretch(desc.rectTransform, 24f, 14f, 230f, 66f);
+
+        consentButton = Button(row, "NO", Locked, Vector2.zero, new Vector2(180f, 80f), 36, ToggleConsent);
+        var consentRt = (RectTransform)consentButton.transform;
+        consentRt.anchorMin = consentRt.anchorMax = consentRt.pivot = new Vector2(1f, 0.5f);
+        consentRt.anchoredPosition = new Vector2(-24f, 0f);
+
+        RectTransform keys = NewRect("Controles", page);
+        keys.anchorMin = new Vector2(0f, 1f);
+        keys.anchorMax = new Vector2(1f, 1f);
+        keys.pivot = new Vector2(0.5f, 1f);
+        keys.anchoredPosition = new Vector2(0f, -166f);
+        keys.sizeDelta = new Vector2(0f, 230f);
+        Panel(keys.gameObject, DuskRaised, Ink, 14, 3).raycastTarget = false;
+
+        TMP_Text keysTitle = Label(keys, "CONTROLES", 30, true, TextHi, TextAlignmentOptions.TopLeft);
+        Stretch(keysTitle.rectTransform, 24f, 170f, 24f, 16f);
+        TMP_Text keysText = Label(keys,
+            "<b>ESC</b>  Pausa          <b>TAB</b>  Estadísticas\n" +
+            "<b>F5</b>  Sincronizar con la nube          <b>F6</b>  Privacidad\n" +
+            "<b>1-4</b>  Cambiar de rol (pestaña ROL)          <b>Y / N</b>  Responder a un cambio",
+            24, false, TextMid, TextAlignmentOptions.TopLeft);
+        keysText.lineSpacing = 18f;
+        Stretch(keysText.rectTransform, 24f, 16f, 24f, 64f);
+    }
+
+    // Barra baja para no tapar las ventanas del menú mientras el jugador no ha respondido.
+    private void BuildPrivacyPrompt(Transform canvas)
+    {
+        RectTransform bar = NewRect("Privacidad", canvas);
+        bar.anchorMin = bar.anchorMax = bar.pivot = new Vector2(0.5f, 0f);
+        bar.anchoredPosition = new Vector2(0f, 24f);
+        bar.sizeDelta = new Vector2(1180f, 150f);
+        Panel(bar.gameObject, Dusk, Lagoon.Bottom, 18, 4);
+        privacyPrompt = bar.gameObject;
+
+        TMP_Text title = Label(bar, "PRIVACIDAD", 32, true, TextHi, TextAlignmentOptions.TopLeft);
+        Stretch(title.rectTransform, 24f, 100f, 460f, 12f);
+
+        TMP_Text text = Label(bar,
+            "HeistStoppers usa Unity Analytics para recoger datos anónimos de juego (rol, misiones, tiempo de partida). " +
+            "Puedes cambiarlo cuando quieras en Pausa > Ajustes o con F6.",
+            20, false, TextMid, TextAlignmentOptions.TopLeft);
+        Stretch(text.rectTransform, 24f, 12f, 460f, 52f);
+
+        UnityEngine.UI.Button accept = Button(bar, "ACEPTAR", Go, Vector2.zero, new Vector2(200f, 72f), 30, () => AnswerConsent(true));
+        UnityEngine.UI.Button decline = Button(bar, "RECHAZAR", Neutral, Vector2.zero, new Vector2(200f, 72f), 30, () => AnswerConsent(false));
+        PinRight((RectTransform)accept.transform, -236f);
+        PinRight((RectTransform)decline.transform, -24f);
+    }
+
+    private static void PinRight(RectTransform rt, float x)
+    {
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
+        rt.anchoredPosition = new Vector2(x, 0f);
+    }
+
+    // Mete el menú de cambio de rol del equipo (panelMenuESC y panelSolicitud) en la pestaña ROL.
+    // RoleSwapUI lo sigue abriendo, cerrando y rellenando igual que antes.
+    private void AdoptRoleSwapMenu()
+    {
+        roleSwap = FindAnyObjectByType<RoleSwapUI>(FindObjectsInactive.Include);
+        if (roleSwap == null)
+            return;
+
+        RectTransform page = pages[(int)Tab.Rol];
+
+        escPanel = HeistUISkin.Field<GameObject>(roleSwap, "panelMenuESC");
+        if (escPanel != null)
+        {
+            var rt = (RectTransform)escPanel.transform;
+            rt.SetParent(page, false);
+            Stretch(rt);
+
+            var background = escPanel.GetComponent<UnityEngine.UI.Image>();
+            if (background != null)
+                background.enabled = false;
+
+            TMP_Text current = HeistUISkin.Field<TMP_Text>(roleSwap, "textoRolActual");
+            if (current != null)
+            {
+                Place(current.rectTransform, new Vector2(0f, 150f), new Vector2(900f, 60f));
+                StyleText(current, 44, true, TextHi, 0.25f);
+                current.alignment = TextAlignmentOptions.Center;
+            }
+
+            HeistUISkin.PlaceButton(HeistUISkin.Field<UnityEngine.UI.Button>(roleSwap, "botonRojo"), null, Danger, new Vector2(-205f, 48f), new Vector2(390f, 104f), 32);
+            HeistUISkin.PlaceButton(HeistUISkin.Field<UnityEngine.UI.Button>(roleSwap, "botonAzul"), null, Info, new Vector2(205f, 48f), new Vector2(390f, 104f), 32);
+            HeistUISkin.PlaceButton(HeistUISkin.Field<UnityEngine.UI.Button>(roleSwap, "botonVerde"), null, Go, new Vector2(-205f, -70f), new Vector2(390f, 104f), 32);
+            HeistUISkin.PlaceButton(HeistUISkin.Field<UnityEngine.UI.Button>(roleSwap, "botonAmarillo"), null, Premium, new Vector2(205f, -70f), new Vector2(390f, 104f), 32);
+
+            TMP_Text status = HeistUISkin.Field<TMP_Text>(roleSwap, "textoEstado");
+            if (status != null)
+            {
+                Place(status.rectTransform, new Vector2(0f, -160f), new Vector2(900f, 50f));
+                StyleText(status, 26, false, TextMid, 0f);
+                status.alignment = TextAlignmentOptions.Center;
+                if (status.text == "New Text")
+                    status.text = "Pulsa 1, 2, 3 o 4 o haz clic. Si el rol está ocupado, se le pide el cambio.";
+            }
+        }
+
+        changePanel = HeistUISkin.Field<GameObject>(roleSwap, "panelSolicitud");
+        if (changePanel != null)
+        {
+            var rt = (RectTransform)changePanel.transform;
+            rt.SetParent(page, false);
+            Stretch(rt, 40f, 10f, 40f, 10f);
+            Panel(changePanel, DuskRaised, Bubblegum.Bottom, 18, 5).raycastTarget = true;
+
+            TMP_Text request = HeistUISkin.Field<TMP_Text>(roleSwap, "textoSolicitud");
+            if (request != null)
+            {
+                Place(request.rectTransform, new Vector2(0f, 60f), new Vector2(820f, 200f));
+                StyleText(request, 32, false, TextHi, 0f);
+                request.alignment = TextAlignmentOptions.Center;
+            }
+
+            HeistUISkin.PlaceButton(HeistUISkin.Field<UnityEngine.UI.Button>(roleSwap, "botonAceptar"), "ACEPTAR (Y)", Go, new Vector2(-170f, -120f), new Vector2(310f, 84f), 32);
+            HeistUISkin.PlaceButton(HeistUISkin.Field<UnityEngine.UI.Button>(roleSwap, "botonRechazar"), "RECHAZAR (N)", Danger, new Vector2(170f, -120f), new Vector2(310f, 84f), 32);
+        }
+
+        escWasOpen = escPanel != null && escPanel.activeSelf;
+        changeWasOpen = changePanel != null && changePanel.activeSelf;
+    }
+
+    // ----- Estado -----
+
+    private void SetTab(Tab newTab)
+    {
+        tab = newTab;
+        for (int i = 0; i < pages.Length; i++)
+        {
+            pages[i].gameObject.SetActive(i == (int)tab);
+            SetSlab(tabButtons[i], i == (int)tab ? Premium : Neutral);
+        }
+    }
+
+    private void Refresh()
+    {
+        if (rolHint != null)
+            rolHint.gameObject.SetActive(escPanel == null || !escPanel.activeSelf);
+
+        bool consentOn = AnalyticsConsentManager.HasConsent;
+        SetSlab(consentButton, consentOn ? Go : Locked);
+        consentButton.GetComponentInChildren<TMP_Text>().text = consentOn ? "SÍ" : "NO";
+
+        if (tab != Tab.Estadisticas)
+            return;
+
+        PlayerStatsTracker tracker = PlayerStatsTracker.Local;
+        string playerId = UnityServicesInitializer.PlayerId ?? "sin sesión";
+
+        if (tracker == null)
+        {
+            foreach (TMP_Text value in statValues)
+                value.text = "—";
+            foreach (TMP_Text value in roleValues)
+                value.text = "—";
+
+            statsStatus.text = "Entra en una partida para cargar tus estadísticas de la nube.\nPlayerId: " + playerId;
+            return;
+        }
+
+        PlayerStats s = tracker.Current;
+        statValues[0].text = s.matchesPlayed.ToString();
+        statValues[1].text = s.bestScore.ToString();
+        statValues[2].text = s.totalScore.ToString();
+        statValues[3].text = FormatTime(s.secondsPlayed);
+        statValues[4].text = s.npcsInteracted.ToString();
+        statValues[5].text = s.missionsCompleted.ToString();
+        statValues[6].text = s.npcsKicked.ToString();
+        statValues[7].text = s.playersKicked.ToString();
+
+        roleValues[0].text = RoleLine(s.matchesRed, s.secondsRed);
+        roleValues[1].text = RoleLine(s.matchesBlue, s.secondsBlue);
+        roleValues[2].text = RoleLine(s.matchesGreen, s.secondsGreen);
+        roleValues[3].text = RoleLine(s.matchesYellow, s.secondsYellow);
+
+        statsStatus.text = "Cloud Save: " + tracker.Status + (tracker.InMatch ? " (en partida)" : "") +
+                           "\nPlayerId: " + playerId;
+    }
+
+    private static string RoleLine(int matches, float seconds)
+    {
+        return $"{matches} · {FormatTime(seconds)}";
+    }
+
+    private static string FormatTime(float seconds)
+    {
+        int total = Mathf.FloorToInt(seconds);
+        return total >= 3600
+            ? $"{total / 3600}h {total / 60 % 60:00}m"
+            : $"{total / 60}:{total % 60:00}";
+    }
+
+    private static void Sync()
+    {
+        if (PlayerStatsTracker.Local != null)
+            PlayerStatsTracker.Local.Sync();
+    }
+
+    private void ToggleConsent()
+    {
+        if (consent != null)
+            consent.SetConsent(!AnalyticsConsentManager.HasConsent);
+
+        Refresh();
+    }
+
+    private void AnswerConsent(bool granted)
+    {
+        if (consent != null)
+            consent.SetConsent(granted);
+    }
+}

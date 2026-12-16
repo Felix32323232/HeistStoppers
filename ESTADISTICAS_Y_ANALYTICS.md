@@ -15,9 +15,9 @@ Paquetes: `com.unity.services.cloudsave` 3.4.2 y `com.unity.services.analytics` 
 | `MatchMetrics` | Acumulador local de la partida en curso. Al acabar se envía un único evento `MatchSummary`. |
 | `PlayerStatsTracker` | `NetworkBehaviour` del prefab del jugador. Solo trabaja el **dueño** (`IsOwner`): carga sus datos al aparecer y los guarda con el patrón **Dirty Flag**. Recibe RPCs del servidor (`SendTo.Owner`, solo invocables por el servidor). |
 | `ServerMatchTelemetry` | Solo el **servidor/host** envía `MatchEnded`, un evento global por partida. |
-| `AnalyticsConsentManager` | Consentimiento guardado en `PlayerPrefs`, con aviso en pantalla y la tecla **F6** para cambiarlo. Usa `EndUserConsent.SetConsentState` (Unity 6). |
+| `AnalyticsConsentManager` | Consentimiento guardado en `PlayerPrefs`. Se cambia con la tecla **F6** o en **Pausa > Ajustes**. Usa `EndUserConsent.SetConsentState` (Unity 6). |
 | `AnalyticsManager` | Todos los eventos pasan por aquí. `CanRecord()` comprueba consentimiento y sesión antes de enviar nada. |
-| `StatsPanelUI` | Panel en partida: **TAB** lo muestra, **F5** sincroniza y **F6** cambia la privacidad. |
+| `UI/PauseMenuUI` | Menú de pausa (**ESC**) con las pestañas ROL, ESTADÍSTICAS y AJUSTES, y el aviso de privacidad. **TAB** abre las estadísticas y **F5** sincroniza. |
 | `ServicesBootstrap` | Crea `[UnityCloudServices]` al arrancar el juego. |
 
 Cambios en scripts existentes:
@@ -78,8 +78,22 @@ Las acciones repetidas (patadas, tiempo por rol) no generan un evento cada vez: 
 1. En **Project Settings → Services**, comprueba que el proyecto está vinculado (cloudProjectId `f0c8e721-fcd4-4cf4-9e09-fe56edf98699`).
 2. En el Unity Dashboard, en **Analytics → Event Manager**, crea y activa los 5 eventos de la tabla anterior.
 3. Dale a Play, acepta el aviso de privacidad (o pulsa F6) y crea o únete a una partida.
-4. Pulsa **TAB** para ver tus estadísticas y tu `PlayerId`, y **F5** para forzar guardado y recarga.
+4. Pulsa **ESC** (pestaña ESTADÍSTICAS) o **TAB** para ver tus estadísticas y tu `PlayerId`, y **F5** o el botón SINCRONIZAR para forzar guardado y recarga.
 5. Para probar con varios jugadores, usa Multiplayer Play Mode: cada jugador virtual tiene su propio perfil y su propio `PlayerId`. En una build, lánzala con `-profile Jugador2`.
 6. Revisa los resultados:
    - **Cloud Save → Player Data**: busca por el `PlayerId` que muestra el panel.
    - **Analytics → Event Browser**: los eventos tardan entre 1 y 5 minutos en aparecer.
+
+## Interfaz del juego
+
+Toda la interfaz usa el estilo "Ink and Candy" de la guía de UI de LihFolk: paneles violeta oscuro (`#2D2852`) con contorno de tinta (`#160F2B`), botones de caramelo con labio inferior y una cabecera de color en cada ventana. Los scripts están en `Assets/Scripts/UI/`.
+
+| Script | Qué hace |
+|---|---|
+| `HeistUITheme` | Paleta, fuentes (Bangers para títulos y botones, Roboto Bold para el texto) y los sprites redondeados, que se generan en código. |
+| `HeistUISkin` | Al arrancar pasa la interfaz de la escena al nuevo estilo: menú inicial, unirse con código, elegir rol, "¿preparado?", textos del HUD y el aviso de interacción. No modifica la escena ni los scripts del equipo: solo lee sus referencias y cambia el aspecto y la colocación. |
+| `PauseMenuUI` | Menú de pausa con **ESC**. Pestaña **ROL**: el menú de cambio de rol del equipo (`RoleSwapUI`) sigue funcionando igual, ahora dentro de la ventana. Pestaña **ESTADÍSTICAS**: las estadísticas de Cloud Save. Pestaña **AJUSTES**: la privacidad de Analytics y los controles. |
+| `CandyButtonFx`, `HudChip` | El efecto de los botones al pasar el ratón y las placas del HUD. |
+
+La partida no se congela al pausar, porque es multijugador. Mientras el menú está abierto solo se libera el ratón y se ignoran la cámara y el puñetazo de tu jugador, para poder hacer clic.
+

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Crea en tiempo de ejecución el objeto [UnityCloudServices] con los componentes
-// de Cloud Save y Analytics, así no hace falta tocar ninguna escena.
+// de Cloud Save y Analytics, y la interfaz del juego, así no hace falta tocar ninguna escena.
 public static class ServicesBootstrap
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -13,6 +13,10 @@ public static class ServicesBootstrap
         // AnalyticsConsentManager inicia Unity Services y el login anónimo en su Start.
         services.AddComponent<AnalyticsConsentManager>();
         services.AddComponent<ServerMatchTelemetry>();
-        services.AddComponent<StatsPanelUI>();
+
+        // Interfaz con el estilo del juego: retoca la UI de la escena y crea el menú de pausa
+        // (estadísticas y privacidad incluidas). Vive con la escena, no entre escenas.
+        HeistUISkin.Apply();
+        new GameObject("[HeistUI]").AddComponent<PauseMenuUI>();
     }
 }
