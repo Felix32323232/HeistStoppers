@@ -37095,7 +37095,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LobbyManager
   ShowTopMostFoldoutHeaderGroup: 1
-  requiredPlayers: 2
+  requiredPlayers: 4
   door: {fileID: 400971270}
   counterText: {fileID: 634970836}
   connectedCount:
