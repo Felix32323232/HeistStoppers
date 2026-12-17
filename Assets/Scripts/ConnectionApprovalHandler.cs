@@ -13,7 +13,6 @@ public class ConnectionApprovalHandler : MonoBehaviour
     private NetworkManager m_NetworkManager;
     [SerializeField]
     public int maxPlayers = 4;
-    private int currentPlayers = 0;
 
     private void Start()
     {
@@ -35,11 +34,12 @@ public class ConnectionApprovalHandler : MonoBehaviour
         var connectionData = request.Payload;
 
         // Your approval logic determines the following values
+        // Se cuentan los conectados de verdad: con un contador que solo sube,
+        // quien se desconectaba ya no podia volver a entrar.
+        int currentPlayers = m_NetworkManager.ConnectedClientsIds.Count;
+
         if (maxPlayers > currentPlayers)
-        {
             response.Approved = true;
-            currentPlayers++;
-        }
         else
             response.Approved = false;
 

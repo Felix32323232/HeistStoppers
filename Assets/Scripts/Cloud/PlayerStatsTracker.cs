@@ -1,32 +1,32 @@
 using System;
+using System.Collections;
 using System.Threading.Tasks;
 using Unity.Netcode;
 using UnityEngine;
 
-// Estadísticas del jugador local. Solo trabaja el dueño (IsOwner): son datos personales.
-// Carga sus datos de Cloud Save al aparecer y los guarda con el patrón Dirty Flag:
-// cada cambio marca "dirty" y solo se guarda cada 30 s, al acabar la partida,
-// al pausar y al salir. El servidor le avisa con RPCs (SendTo.Owner) de lo que valida.
+// Estadísticas del jugador local, como el PlayerInventory del ejercicio 9.
+// Solo trabaja el dueño (IsOwner): CloudSaveService.Instance.Data.Player guarda los datos del
+// jugador con sesión en esta máquina, así que el host no debe guardar por los demás.
+// Carga sus datos al aparecer y los guarda con el patrón Dirty Flag: cada cambio marca isDirty
+// y una corrutina guarda cada 30 s; también al acabar la partida, al pausar y al salir.
+// El servidor le avisa con RPCs (SendTo.Owner) de lo que valida.
 public class PlayerStatsTracker : NetworkBehaviour
 {
-    [SerializeField] private float autoSaveInterval = 30f;
-
     public static PlayerStatsTracker Local { get; private set; }
 
     public string Status { get; private set; } = "Cargando...";
     public bool InMatch => match != null;
 
-    // Últimos datos confirmados en la nube y su write lock.
+    // Últimos datos confirmados en la nube (su writeLock lo guarda CloudSaveManager).
     private PlayerStats cloudStats;
-    private string writeLock;
     // Lo jugado desde el último guardado correcto.
     private PlayerStats pending = new PlayerStats();
 
     private bool loadFinished;
-    private bool dirty;
-    private bool saving;
+    private bool isDirty = false;
+    private bool isSaving = false;
     private bool saveAgain;
-    private float nextSaveTime;
+    private readonly float saveInterval = 30.0f;
 
     private MatchMetrics match;
     private RoleManager.Role lastRole;
@@ -44,6 +44,7 @@ public class PlayerStatsTracker : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        // Solo el dueño gestiona su propio Cloud Save.
         if (!IsOwner)
         {
             enabled = false;
@@ -51,7 +52,12 @@ public class PlayerStatsTracker : NetworkBehaviour
         }
 
         Local = this;
+
+        // 1. Cargar lo guardado en la nube.
         _ = LoadAsync();
+
+        // 2. Guardado automático (Dirty Flag).
+        StartCoroutine(SaveStatsCoroutine());
     }
 
     public override void OnNetworkDespawn()
@@ -60,7 +66,7 @@ public class PlayerStatsTracker : NetworkBehaviour
             return;
 
         EndMatch();
-        _ = SaveAsync();
+        _ = FlushStatsSaveAsync();
         Local = null;
     }
 
@@ -80,21 +86,32 @@ public class PlayerStatsTracker : NetworkBehaviour
         if (match == null && loadFinished && roles != null && roles.IsSpawned && roles.gameStarted.Value)
             StartMatch();
 
+        // El tiempo se acumula en memoria; solo se marca como pendiente de guardar.
         if (match != null)
         {
             match.AddSeconds(lastRole, Time.deltaTime);
             pending.AddSeconds(lastRole, Time.deltaTime);
-            dirty = true;
+            isDirty = true;
         }
-
-        if (dirty && !saving && Time.unscaledTime >= nextSaveTime)
-            _ = SaveAsync();
     }
 
-    private void OnApplicationPause(bool paused)
+    private IEnumerator SaveStatsCoroutine()
     {
-        if (paused && Local == this)
-            _ = SaveAsync();
+        WaitForSeconds wait = new WaitForSeconds(saveInterval);
+
+        while (true)
+        {
+            yield return wait;
+
+            if (isDirty && !isSaving)
+                _ = FlushStatsSaveAsync(); // Se descarta la Task a propósito
+        }
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus && Local == this && isDirty)
+            _ = FlushStatsSaveAsync();
     }
 
     private void OnApplicationQuit()
@@ -103,7 +120,7 @@ public class PlayerStatsTracker : NetworkBehaviour
             return;
 
         EndMatch();
-        _ = SaveAsync();
+        _ = FlushStatsSaveAsync();
     }
 
     // ====================================
@@ -114,9 +131,10 @@ public class PlayerStatsTracker : NetworkBehaviour
     {
         match = new MatchMetrics(lastRole);
         pending.AddMatch(lastRole);
-        dirty = true;
+        isDirty = true;
 
-        AnalyticsManager.MatchJoined(lastRole, IsServer, Current.matchesPlayed);
+        if (AnalyticsManager.Instance != null)
+            AnalyticsManager.Instance.RecordMatchJoined(lastRole, IsServer, Current.matchesPlayed);
     }
 
     private void EndMatch()
@@ -128,9 +146,11 @@ public class PlayerStatsTracker : NetworkBehaviour
 
         pending.bestScore = Mathf.Max(pending.bestScore, lastTeamScore);
         pending.totalScore += lastTeamScore;
-        dirty = true;
+        isDirty = true;
 
-        AnalyticsManager.MatchSummary(match, lastRole, lastTeamScore, newRecord);
+        if (AnalyticsManager.Instance != null)
+            AnalyticsManager.Instance.RecordMatchSummary(match, lastRole, lastTeamScore, newRecord);
+
         match = null;
     }
 
@@ -146,7 +166,7 @@ public class PlayerStatsTracker : NetworkBehaviour
 
         match.NpcsKicked++;
         pending.npcsKicked++;
-        dirty = true;
+        isDirty = true;
     }
 
     // Lo llama el propio dueño desde PlayerPunch: golpear a otro jugador
@@ -158,7 +178,7 @@ public class PlayerStatsTracker : NetworkBehaviour
 
         match.PlayersKicked++;
         pending.playersKicked++;
-        dirty = true;
+        isDirty = true;
     }
 
     [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
@@ -169,9 +189,10 @@ public class PlayerStatsTracker : NetworkBehaviour
 
         match.NpcsInteracted++;
         pending.npcsInteracted++;
-        dirty = true;
+        isDirty = true;
 
-        AnalyticsManager.NpcServed(lastRole, position);
+        if (AnalyticsManager.Instance != null)
+            AnalyticsManager.Instance.RecordNpcServed(lastRole, position);
     }
 
     [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
@@ -182,9 +203,10 @@ public class PlayerStatsTracker : NetworkBehaviour
 
         match.MissionsCompleted++;
         pending.missionsCompleted++;
-        dirty = true;
+        isDirty = true;
 
-        AnalyticsManager.MissionCompleted(lastRole, missionType.ToString(), position);
+        if (AnalyticsManager.Instance != null)
+            AnalyticsManager.Instance.RecordMissionCompleted(lastRole, missionType.ToString(), position);
     }
 
     // ====================================
@@ -194,94 +216,92 @@ public class PlayerStatsTracker : NetworkBehaviour
     // F5 en el panel: guarda lo pendiente y vuelve a leer la nube.
     public async void Sync()
     {
-        if (saving)
+        if (isSaving)
             return;
 
-        await SaveAsync();
+        await FlushStatsSaveAsync();
         await LoadAsync();
     }
 
     private async Task<bool> LoadAsync()
     {
+        if (CloudSaveManager.Instance == null)
+        {
+            loadFinished = true;
+            Status = "Cloud Save no disponible";
+            return false;
+        }
+
         Status = "Cargando...";
 
-        var loaded = await CloudSaveManager.LoadStatsAsync();
+        PlayerStats loaded = await CloudSaveManager.Instance.LoadStatsAsync();
         loadFinished = true;
 
-        if (!loaded.HasValue)
+        if (loaded == null)
         {
             Status = "Sin conexión con Cloud Save";
             return false;
         }
 
-        cloudStats = loaded.Value.stats ?? new PlayerStats();
-        writeLock = loaded.Value.writeLock;
+        cloudStats = loaded;
         Status = "Sincronizado " + DateTime.Now.ToString("HH:mm:ss");
         return true;
     }
 
-    private async Task SaveAsync()
+    private async Task FlushStatsSaveAsync()
     {
-        if (!dirty)
+        if (!isDirty || CloudSaveManager.Instance == null)
             return;
 
-        if (saving)
+        // Ya hay un guardado en vuelo: se repite al terminar para no perder lo último
+        // (fin de partida o salir del juego).
+        if (isSaving)
         {
             saveAgain = true;
             return;
         }
 
-        saving = true;
-        dirty = false;
-        nextSaveTime = Time.unscaledTime + autoSaveInterval;
+        isSaving = true;
+        isDirty = false;
 
         PlayerStats delta = pending;
         pending = new PlayerStats();
-        bool saved = false;
+        bool success = false;
 
         // Sin datos de la nube no se guarda: escribiríamos encima de lo que haya.
         bool canSave = cloudStats != null || await LoadAsync();
 
-        // Un intento y, si hay conflicto de write lock, se recarga y se reintenta una vez.
-        for (int attempt = 0; canSave && attempt < 2 && !saved; attempt++)
+        // Read-Merge-Write: si el guardado falla (por ejemplo, otra sesión cambió el writeLock),
+        // se recarga la nube, se vuelve a fusionar lo pendiente y se reintenta una vez.
+        for (int attempt = 0; attempt < 2 && canSave && !success; attempt++)
         {
             PlayerStats merged = cloudStats.Clone().Merge(delta);
-            var (result, newLock) = await CloudSaveManager.SaveStatsAsync(merged, writeLock);
+            success = await CloudSaveManager.Instance.SaveStatsAsync(merged);
 
-            if (result == CloudSaveManager.SaveResult.Ok)
-            {
+            if (success)
                 cloudStats = merged;
-                writeLock = newLock;
-                saved = true;
-            }
-            else if (result == CloudSaveManager.SaveResult.Conflict)
-            {
+            else if (attempt == 0)
                 canSave = await LoadAsync();
-            }
-            else
-            {
-                canSave = false;
-            }
         }
 
-        if (saved)
+        if (success)
         {
             Status = "Guardado " + DateTime.Now.ToString("HH:mm:ss");
         }
         else
         {
-            // No se pierde nada: el delta vuelve a pendientes y se reintenta en el siguiente ciclo.
+            // En caso de error no se pierde nada: vuelve a pendientes y se intenta en el siguiente ciclo.
             pending = delta.Merge(pending);
-            dirty = true;
+            isDirty = true;
             Status = "No se pudo guardar (se reintentará)";
         }
 
-        saving = false;
+        isSaving = false;
 
         if (saveAgain)
         {
             saveAgain = false;
-            await SaveAsync();
+            await FlushStatsSaveAsync();
         }
     }
 }

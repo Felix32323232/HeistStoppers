@@ -48,7 +48,8 @@ public class ServerMatchTelemetry : MonoBehaviour
     private void SendMatchEnded()
     {
         int seconds = Mathf.RoundToInt(Time.time - matchStartTime);
-        AnalyticsManager.MatchEnded(lastTeamScore, seconds, maxPlayers);
+        if (AnalyticsManager.Instance != null)
+            AnalyticsManager.Instance.RecordMatchEnded(lastTeamScore, seconds, maxPlayers);
 
         matchStartTime = -1f;
         lastTeamScore = 0;

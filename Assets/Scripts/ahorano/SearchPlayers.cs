@@ -403,9 +403,11 @@ public class SearchPlayers : NetworkBehaviour
         tracking = false;
     }
 
-    private void OnDestroy()
+    public override void OnDestroy()
     {
         HideAllPlayers();
         HideAllInteractables();
+
+        base.OnDestroy();
     }
 }

@@ -1,95 +1,107 @@
-using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Unity.Services.CloudSave;
 using Unity.Services.CloudSave.Models;
 using UnityEngine;
 
-// Único punto de acceso a Cloud Save. Guarda y carga la clave "playerStats"
-// usando write locks: cada guardado manda el write lock de la última lectura,
-// y si alguien escribió entretanto, Cloud Save lo rechaza con un conflicto.
-public static class CloudSaveManager
+// Servicio persistente (singleton) que habla con Cloud Save, como en el ejercicio 9.
+// Guarda y carga la clave "playerStats" con write locks (Optimistic Concurrency Control):
+// cada guardado manda el write lock de la última lectura y, si otra sesión escribió
+// entretanto, Cloud Save rechaza el guardado y PlayerStatsTracker recarga, fusiona y reintenta.
+public class CloudSaveManager : MonoBehaviour
 {
-    public const string StatsKey = "playerStats";
+    public static CloudSaveManager Instance { get; private set; }
 
-    public enum SaveResult
+    private const string StatsKey = "playerStats";
+    private string currentStatsWriteLock = null;
+
+    private void Awake()
     {
-        Ok,
-        Conflict,
-        Failed
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+        DontDestroyOnLoad(gameObject);
     }
 
-    // Devuelve null si no se pudo cargar (sin conexión, límite de peticiones...).
-    // Si el jugador aún no tiene datos, devuelve estadísticas vacías y write lock null.
-    public static async Task<(PlayerStats stats, string writeLock)?> LoadStatsAsync()
-    {
-        try
-        {
-            await UnityServicesInitializer.InitializeAsync();
-
-            Dictionary<string, Item> data = await CloudSaveService.Instance.Data.Player
-                .LoadAsync(new HashSet<string> { StatsKey });
-
-            if (data.TryGetValue(StatsKey, out Item item))
-                return (item.Value.GetAs<PlayerStats>(), item.WriteLock);
-
-            return (new PlayerStats(), null);
-        }
-        catch (Exception e)
-        {
-            LogError("cargar", e);
-            return null;
-        }
-    }
-
-    // writeLock null = primer guardado (no hay nada que proteger todavía).
-    public static async Task<(SaveResult result, string writeLock)> SaveStatsAsync(
-        PlayerStats stats,
-        string writeLock)
+    #region SAVE DATA
+    public async Task<bool> SaveStatsAsync(PlayerStats stats)
     {
         try
         {
             await UnityServicesInitializer.InitializeAsync();
 
-            Dictionary<string, string> newLocks = await CloudSaveService.Instance.Data.Player
-                .SaveAsync(new Dictionary<string, SaveItem>
-                {
-                    { StatsKey, new SaveItem(stats, writeLock) }
-                });
+            var dataToSave = new Dictionary<string, SaveItem>
+            {
+                { StatsKey, new SaveItem(stats, currentStatsWriteLock) }
+            };
 
-            return (SaveResult.Ok, newLocks[StatsKey]);
+            Dictionary<string, string> result = await CloudSaveService.Instance.Data.Player.SaveAsync(dataToSave);
+            currentStatsWriteLock = result[StatsKey];
+
+            Debug.Log($"[CloudSave] Estadísticas guardadas. Nuevo writeLock: {currentStatsWriteLock}");
+            return true;
         }
-        catch (CloudSaveConflictException)
+        // La web habla de CloudSaveValidationException para el conflicto, pero el SDK 3.x
+        // lanza CloudSaveConflictException (HTTP 409) cuando el write lock no coincide.
+        catch (CloudSaveConflictException e)
         {
-            Debug.LogWarning("[CloudSave] Conflicto de write lock: los datos cambiaron en la nube.");
-            return (SaveResult.Conflict, null);
+            Debug.LogWarning($"[CloudSave] Conflicto de writeLock: los datos cambiaron en otra sesión. {e.Message}");
         }
-        catch (Exception e)
+        catch (CloudSaveValidationException e)
         {
-            LogError("guardar", e);
-            return (SaveResult.Failed, null);
+            Debug.LogWarning($"[CloudSave] Datos no válidos al guardar: {e.Message}");
         }
+        catch (CloudSaveRateLimitedException e)
+        {
+            Debug.LogWarning($"[CloudSave] Límite de peticiones alcanzado. Reintenta en {e.RetryAfter} s.");
+        }
+        catch (CloudSaveException e)
+        {
+            Debug.LogError($"[CloudSave] Error al guardar: {e}");
+        }
+        catch (System.Exception e)
+        {
+            // Sin conexión o sin sesión iniciada.
+            Debug.LogWarning($"[CloudSave] No se pudo guardar: {e.Message}");
+        }
+
+        return false;
     }
+    #endregion
 
-    private static void LogError(string action, Exception e)
+    #region LOAD DATA
+    // Carga la clave y guarda su writeLock. Si el jugador es nuevo, devuelve estadísticas
+    // vacías (writeLock null). Si la carga falla devuelve null, no unas vacías:
+    // guardar unas vacías encima pisaría lo que haya en la nube.
+    public async Task<PlayerStats> LoadStatsAsync()
     {
-        switch (e)
+        try
         {
-            case CloudSaveRateLimitedException rateLimited:
-                Debug.LogWarning($"[CloudSave] Demasiadas peticiones al {action}. Reintenta en {rateLimited.RetryAfter} s.");
-                break;
+            await UnityServicesInitializer.InitializeAsync();
 
-            case CloudSaveValidationException validation:
-                Debug.LogError($"[CloudSave] Datos no válidos al {action}: {validation.Message}");
-                break;
+            var results = await CloudSaveService.Instance.Data.Player.LoadAsync(
+                new HashSet<string> { StatsKey }
+            );
 
-            case CloudSaveException cloudSave:
-                Debug.LogWarning($"[CloudSave] Error al {action} ({cloudSave.Reason}): {cloudSave.Message}");
-                break;
+            if (results.TryGetValue(StatsKey, out Item item))
+            {
+                currentStatsWriteLock = item.WriteLock;
+                return item.Value.GetAs<PlayerStats>() ?? new PlayerStats();
+            }
 
-            default:
-                Debug.LogWarning($"[CloudSave] Error al {action}: {e.Message}");
-                break;
+            currentStatsWriteLock = null;
+            return new PlayerStats();
         }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning($"[CloudSave] Error al cargar las estadísticas: {e.Message}");
+        }
+
+        return null;
     }
+    #endregion
 }

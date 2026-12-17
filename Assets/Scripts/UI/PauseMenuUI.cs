@@ -55,7 +55,7 @@ public class PauseMenuUI : MonoBehaviour
 
     private void Start()
     {
-        consent = FindAnyObjectByType<AnalyticsConsentManager>();
+        consent = AnalyticsConsentManager.Instance;
 
         var canvasGo = new GameObject("[HeistUI Canvas]", typeof(RectTransform), typeof(Canvas),
             typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
@@ -138,7 +138,7 @@ public class PauseMenuUI : MonoBehaviour
             SpawnWave();
 
         if (privacyPrompt != null)
-            privacyPrompt.SetActive(!open && !AnalyticsConsentManager.HasAnswered);
+            privacyPrompt.SetActive(!open && consent != null && !consent.HasAnswered);
 
         if (open && Time.unscaledTime >= nextRefresh)
         {
@@ -632,7 +632,7 @@ public class PauseMenuUI : MonoBehaviour
         if (musicValue != null)
             musicValue.text = Mathf.RoundToInt(GameAudio.Music * 100f) + "%";
 
-        bool consentOn = AnalyticsConsentManager.HasConsent;
+        bool consentOn = consent != null && consent.HasConsent;
         SetSlab(consentButton, consentOn ? Go : Locked);
         consentButton.GetComponentInChildren<TMP_Text>().text = consentOn ? "SÍ" : "NO";
 
@@ -714,14 +714,24 @@ public class PauseMenuUI : MonoBehaviour
     private void ToggleConsent()
     {
         if (consent != null)
-            consent.SetConsent(!AnalyticsConsentManager.HasConsent);
+        {
+            if (consent.HasConsent)
+                consent.RevokeConsent();
+            else
+                consent.OnAcceptConsent();
+        }
 
         Refresh();
     }
 
     private void AnswerConsent(bool granted)
     {
-        if (consent != null)
-            consent.SetConsent(granted);
+        if (consent == null)
+            return;
+
+        if (granted)
+            consent.OnAcceptConsent();
+        else
+            consent.OnDeclineConsent();
     }
 }

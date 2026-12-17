@@ -50,9 +50,16 @@ public class YellowRoleAbility : NetworkBehaviour
         }
     }
 
-    public float GetExtraPunchRange()
+    // Se mira el rol del jugador que golpea (no el del jugador local): el servidor
+    // también lo usa al validar el golpe, y en el host su jugador local es otro.
+    public float GetExtraPunchRange(ulong clientId)
     {
-        return IsLocalPlayerYellow ? punchRangeBonus : 0f;
+        RoleManager roles = RoleManager.Instance;
+
+        if (roles == null || !roles.IsSpawned)
+            return 0f;
+
+        return roles.GetRole(clientId) == RoleManager.Role.Yellow ? punchRangeBonus : 0f;
     }
 
     private void Update()

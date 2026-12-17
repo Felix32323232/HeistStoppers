@@ -1,7 +1,7 @@
 # Estadísticas (Cloud Save) y Analytics
 
 HeistStoppers guarda las estadísticas de cada jugador en **Unity Cloud Save** y envía eventos de juego a **Unity Analytics**.
-Todo el código está en `Assets/Scripts/Cloud/`. No hay que tocar ninguna escena: `ServicesBootstrap` crea en tiempo de ejecución el objeto `[UnityCloudServices]` con los componentes necesarios.
+Todo el código está en `Assets/Scripts/Cloud/`. No hay que tocar ninguna escena: `ServicesBootstrap` crea al arrancar los objetos `CloudSaveManager` y `AnalyticsManager` (singletons con `DontDestroyOnLoad`, como en los ejercicios 9 y 10 de la asignatura).
 
 Paquetes: `com.unity.services.cloudsave` 3.4.2 y `com.unity.services.analytics` 6.3.0.
 
@@ -11,14 +11,14 @@ Paquetes: `com.unity.services.cloudsave` 3.4.2 y `com.unity.services.analytics` 
 |---|---|
 | `UnityServicesInitializer` | Inicializa Unity Services y hace el login anónimo **una sola vez** (Relay, Cloud Save y Analytics esperan a la misma tarea). Usa un perfil de autenticación distinto para cada jugador de Multiplayer Play Mode y para cada build lanzada con `-profile Nombre`, así cada uno tiene su propio `PlayerId`. |
 | `PlayerStats` | Modelo serializable que se guarda en Cloud Save. `Merge(delta)` suma lo jugado desde el último guardado; el récord se queda con el máximo. |
-| `CloudSaveManager` | Único acceso a Cloud Save. Carga y guarda la clave `playerStats` con **write locks** y trata las excepciones (`CloudSaveConflictException`, `CloudSaveRateLimitedException`, `CloudSaveValidationException`, `CloudSaveException`). |
+| `CloudSaveManager` | Singleton (`CloudSaveManager.Instance`), único acceso a Cloud Save. Carga y guarda la clave `playerStats` guardando él mismo el **write lock** y trata las excepciones (`CloudSaveConflictException`, `CloudSaveRateLimitedException`, `CloudSaveValidationException`, `CloudSaveException`). La web dice que un write lock caducado lanza `CloudSaveValidationException`; con Cloud Save 3.x es `CloudSaveConflictException` (409), así que se capturan las dos. |
 | `MatchMetrics` | Acumulador local de la partida en curso. Al acabar se envía un único evento `MatchSummary`. |
 | `PlayerStatsTracker` | `NetworkBehaviour` del prefab del jugador. Solo trabaja el **dueño** (`IsOwner`): carga sus datos al aparecer y los guarda con el patrón **Dirty Flag**. Recibe RPCs del servidor (`SendTo.Owner`, solo invocables por el servidor). |
 | `ServerMatchTelemetry` | Solo el **servidor/host** envía `MatchEnded`, un evento global por partida. |
-| `AnalyticsConsentManager` | Consentimiento guardado en `PlayerPrefs`. Se cambia con la tecla **F6** o en **Pausa > Ajustes**. Usa `EndUserConsent.SetConsentState` (Unity 6). |
-| `AnalyticsManager` | Todos los eventos pasan por aquí. `CanRecord()` comprueba consentimiento y sesión antes de enviar nada. |
+| `AnalyticsConsentManager` | Singleton con `OnAcceptConsent`, `OnDeclineConsent`, `RevokeConsent` e `IsCollectionEnabled`, como en el ejercicio 10. El consentimiento se guarda en `PlayerPrefs` y se cambia con la tecla **F6** o en **Pausa > Ajustes**. Usa `EndUserConsent.SetConsentState` porque en Unity 6.3 `StartDataCollection` está obsoleto (tema 4). |
+| `AnalyticsManager` | Singleton; todos los eventos pasan por aquí (`RecordMatchJoined`, `RecordMissionCompleted`, ...). `CanRecord()` comprueba el consentimiento antes de enviar nada, y `FlushEvents()` manda la cola al acabar la partida, al pausar y al salir. |
 | `UI/PauseMenuUI` | Menú de pausa (**ESC**) con las pestañas MI ROL, CAMBIAR ROL, ESTADÍSTICAS y AJUSTES, y el aviso de privacidad. **TAB** abre las estadísticas, **I** tu rol y **F5** sincroniza. |
-| `ServicesBootstrap` | Crea `[UnityCloudServices]` al arrancar el juego. |
+| `ServicesBootstrap` | Crea `CloudSaveManager` y `AnalyticsManager` (con el consentimiento y `ServerMatchTelemetry`) al arrancar el juego. |
 
 Cambios en scripts existentes:
 
@@ -49,7 +49,7 @@ Ningún cambio altera la lógica del juego: solo se añaden avisos a las estadí
 
 Cada cambio marca los datos como sucios. Solo se guarda si están sucios y además:
 
-- cada 30 s (`autoSaveInterval` en el prefab),
+- cada 30 s (corrutina `SaveStatsCoroutine`, `saveInterval`),
 - al acabar la partida (el jugador sale o se cierra la sesión de red),
 - al pausar la aplicación,
 - al salir del juego,

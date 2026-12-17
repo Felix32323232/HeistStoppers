@@ -101,12 +101,13 @@ public class RoleManager : NetworkBehaviour
         swapRequests.Clear();
     }
 
-    private void OnDestroy()
+    public override void OnDestroy()
     {
         if (Instance == this)
             Instance = null;
 
-        players?.Dispose();
+        // NetworkBehaviour.OnDestroy libera las NetworkVariables (players incluida).
+        base.OnDestroy();
     }
 
     // ====================================
@@ -229,10 +230,10 @@ public class RoleManager : NetworkBehaviour
         SelectRoleServerRpc(role);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SelectRoleServerRpc(
         Role role,
-        ServerRpcParams rpcParams = default)
+        RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
 
@@ -273,10 +274,10 @@ public class RoleManager : NetworkBehaviour
         SetReadyServerRpc(ready);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetReadyServerRpc(
         bool ready,
-        ServerRpcParams rpcParams = default)
+        RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
 
@@ -331,10 +332,10 @@ public class RoleManager : NetworkBehaviour
         RequestSwapServerRpc(desiredRole);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestSwapServerRpc(
         Role desiredRole,
-        ServerRpcParams rpcParams = default)
+        RpcParams rpcParams = default)
     {
         ulong requesterId =
             rpcParams.Receive.SenderClientId;
@@ -391,10 +392,10 @@ public class RoleManager : NetworkBehaviour
         RespondSwapServerRpc(accept);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RespondSwapServerRpc(
         bool accept,
-        ServerRpcParams rpcParams = default)
+        RpcParams rpcParams = default)
     {
         ulong targetId =
             rpcParams.Receive.SenderClientId;
